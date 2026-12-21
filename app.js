@@ -1,433 +1,1457 @@
-/**
- * AIO 2026 · AI KNOWLEDGE HUB CONTROLLER (app.js)
- * Interactive logic for tabs, KaTeX math, quizzes, flashcards, search hub
- */
+// ============================================================================
+// AIO 2026 Study Hub — Interactive Application Engine
+// ============================================================================
 
-document.addEventListener("DOMContentLoaded", () => {
-  // Application State
+(() => {
+  "use strict";
+
+  const STORAGE_KEYS = {
+    theme: "aio-color-scheme",
+    notes: "aio-study-notes-v1",
+    knownTerms: "aio-known-terms-v1",
+    quizAnswers: "aio-quiz-answers-v1",
+    quizBest: "aio-quiz-best-v1"
+  };
+
   const state = {
-    activeCourseId: "python",
-    activeLessonId: "py_basics",
-    activeTab: "theory",
-    isSearchHubOpen: false,
-    activeSearchTag: "all",
-    theme: localStorage.getItem("aio_theme") || "light"
+    view: "lesson", // "lesson" | "glossary" | "notes"
+    courseId: window.AIO_DEFAULT_COURSE || "module5",
+    lessonId: window.AIO_DEFAULT_LESSON || "m5-mlp-to-cnn",
+    tab: "lecture", // "lecture" | "math" | "glossary" | "code" | "deepqa" | "quiz"
+    fcIndex: 0,
+    fcFlipped: false,
+    fcOnlyUnknown: false,
+    quizFilter: "all", // "all" | "official" | "extra" | "wrong"
+    selectedText: "",
+    notes: loadJSON(STORAGE_KEYS.notes, []),
+    knownTerms: new Set(loadJSON(STORAGE_KEYS.knownTerms, [])),
+    quizAnswers: loadJSON(STORAGE_KEYS.quizAnswers, {}),
+    quizBest: loadJSON(STORAGE_KEYS.quizBest, {}),
+    voices: [],
+    selectedVoiceURI: ""
   };
 
-  // DOM Elements
-  const courseTabsContainer = document.getElementById("course-tabs-container");
-  const lessonPillsContainer = document.getElementById("lesson-pills-container");
-  const lessonHero = document.getElementById("lesson-hero");
-  const contentPanel = document.getElementById("content-panel");
-  const categoryMenu = document.getElementById("category-menu");
-  const standardView = document.getElementById("standard-view");
-  const searchHubView = document.getElementById("search-hub-view");
-  const btnSearchHub = document.getElementById("btn-search-hub");
-  const globalSearchInput = document.getElementById("global-search-input");
-  const clearSearchBtn = document.getElementById("clear-search-btn");
-  const searchResultsContainer = document.getElementById("search-results-container");
-  const searchTagsContainer = document.getElementById("search-tags-container");
-  const themeToggle = document.getElementById("theme-toggle");
-  const quizBadge = document.getElementById("quiz-count");
-
-  // Apply Initial Theme
-  document.body.className = `theme-${state.theme}`;
-  updateThemeIcon();
-
-  // ================= 1. THEME CONTROLLER =================
-  themeToggle.addEventListener("click", () => {
-    state.theme = state.theme === "light" ? "dark" : "light";
-    document.body.className = `theme-${state.theme}`;
-    localStorage.setItem("aio_theme", state.theme);
-    updateThemeIcon();
-  });
-
-  function updateThemeIcon() {
-    const iconSpan = themeToggle.querySelector(".theme-icon");
-    iconSpan.textContent = state.theme === "light" ? "🌙" : "☀️";
-  }
-
-  // ================= 2. NAVIGATION RENDERERS =================
-  function renderCourseTabs() {
-    courseTabsContainer.innerHTML = "";
-    window.AIO_COURSES.forEach(course => {
-      const btn = document.createElement("button");
-      btn.className = `course-tab-btn ${course.id === state.activeCourseId && !state.isSearchHubOpen ? "active" : ""}`;
-      btn.innerHTML = `<span>${course.icon}</span> <span>${course.title}</span>`;
-      btn.addEventListener("click", () => {
-        state.isSearchHubOpen = false;
-        state.activeCourseId = course.id;
-        state.activeLessonId = course.lessons[0].id;
-        updateView();
-      });
-      courseTabsContainer.appendChild(btn);
-    });
-
-    // Add Tab for Search Hub
-    const searchTab = document.createElement("button");
-    searchTab.className = `course-tab-btn ${state.isSearchHubOpen ? "active" : ""}`;
-    searchTab.innerHTML = `<span>📚</span> <span>Sổ Tra cứu Tổng hợp</span>`;
-    searchTab.addEventListener("click", openSearchHub);
-    courseTabsContainer.appendChild(searchTab);
-  }
-
-  function renderLessonPills() {
-    lessonPillsContainer.innerHTML = "";
-    if (state.isSearchHubOpen) {
-      document.getElementById("lesson-bar").classList.add("hidden");
-      return;
-    }
-    document.getElementById("lesson-bar").classList.remove("hidden");
-
-    const currentCourse = window.AIO_COURSES.find(c => c.id === state.activeCourseId);
-    if (!currentCourse) return;
-
-    currentCourse.lessons.forEach((lesson, index) => {
-      const pill = document.createElement("button");
-      pill.className = `lesson-pill ${lesson.id === state.activeLessonId ? "active" : ""}`;
-      pill.innerHTML = `<span>#${index + 1}</span> ${lesson.title.split(":")[0]}`;
-      pill.title = lesson.title;
-      pill.addEventListener("click", () => {
-        state.activeLessonId = lesson.id;
-        renderLessonContent();
-      });
-      lessonPillsContainer.appendChild(pill);
-    });
-  }
-
-  // ================= 3. CONTENT RENDERERS =================
-  function renderLessonContent() {
-    const currentCourse = window.AIO_COURSES.find(c => c.id === state.activeCourseId);
-    if (!currentCourse) return;
-    const currentLesson = currentCourse.lessons.find(l => l.id === state.activeLessonId);
-    if (!currentLesson) return;
-
-    // Render Hero Banner
-    lessonHero.innerHTML = `
-      <span class="hero-badge">${currentLesson.badge}</span>
-      <h2 class="hero-title">${currentLesson.title}</h2>
-      <p class="hero-desc">${currentLesson.description}</p>
-    `;
-
-    // Update Quiz badge count
-    quizBadge.textContent = currentLesson.content.quiz ? currentLesson.content.quiz.length : 0;
-
-    // Render Tab Content
-    renderActiveTabContent(currentLesson);
-    renderLessonPills();
-  }
-
-  function renderActiveTabContent(lesson) {
-    const tab = state.activeTab;
-    let html = "";
-
-    switch (tab) {
-      case "theory":
-        html = `
-          <h3 class="tab-pane-title"><span>📘</span> Lý thuyết Cốt lõi & Bản chất</h3>
-          ${lesson.content.theory || "<p>Chưa có nội dung cho phần này.</p>"}
-        `;
-        break;
-
-      case "math":
-        html = `
-          <h3 class="tab-pane-title"><span>📐</span> Công thức Toán & Trực giác Hình học</h3>
-          ${lesson.content.math || "<p>Chưa có công thức toán cho phần này.</p>"}
-        `;
-        break;
-
-      case "code":
-        html = `
-          <h3 class="tab-pane-title"><span>💻</span> Code Template Thực hành</h3>
-          <p style="margin-bottom: 12px; font-size: 14px; color: var(--text-secondary);">
-            Đoạn mã Python / PyTorch chuẩn hóa kèm giải thích, sẵn sàng copy chạy thử:
-          </p>
-          <div class="code-container">
-            <div class="code-header">
-              <span>Python · Live Sandbox</span>
-              <button class="btn-copy-code" onclick="copyCode(this)">Sao chép</button>
-            </div>
-            <pre><code class="language-python">${escapeHtml(lesson.content.code.trim())}</code></pre>
-          </div>
-        `;
-        break;
-
-      case "quiz":
-        html = renderQuizSection(lesson.content.quiz);
-        break;
-
-      case "flashcards":
-        html = renderFlashcardsSection(lesson.content.flashcards);
-        break;
-
-      case "tips":
-        html = `
-          <h3 class="tab-pane-title"><span>💡</span> Mẹo Thực chiến & Phỏng vấn AI</h3>
-          ${lesson.content.tips || "<p>Chưa có ghi chú mẹo.</p>"}
-        `;
-        break;
-    }
-
-    contentPanel.innerHTML = html;
-
-    // Trigger Code Highlighting
-    if (tab === "code") {
-      document.querySelectorAll("pre code").forEach(block => {
-        hljs.highlightElement(block);
-      });
-    }
-
-    // Trigger MathJax / KaTeX render
-    triggerMathRender();
-  }
-
-  function renderQuizSection(quizzes) {
-    if (!quizzes || quizzes.length === 0) {
-      return `<h3 class="tab-pane-title"><span>🎯</span> Mini Quiz Ôn tập</h3><p>Chưa có bài quiz nào cho bài này.</p>`;
-    }
-
-    let quizHtml = `
-      <h3 class="tab-pane-title"><span>🎯</span> Mini Quiz Ôn tập & Củng cố (Tương tác ngay)</h3>
-      <p style="margin-bottom: 20px; font-size: 14px; color: var(--text-secondary);">
-        Chọn một phương án để kiểm tra kiến thức và xem lời giải thích chi tiết:
-      </p>
-    `;
-
-    quizzes.forEach((q, qIndex) => {
-      quizHtml += `
-        <div class="quiz-item" data-quiz="${qIndex}">
-          <div class="quiz-question">Câu ${qIndex + 1}: ${q.question}</div>
-          <div class="quiz-options">
-            ${q.options.map((opt, optIndex) => `
-              <button class="quiz-opt-btn" onclick="handleQuizAnswer(${qIndex}, ${optIndex}, ${q.answer})">
-                <span class="opt-label">${String.fromCharCode(65 + optIndex)}.</span>
-                <span>${opt}</span>
-              </button>
-            `).join("")}
-          </div>
-          <div class="quiz-explanation" id="quiz-exp-${qIndex}">
-            <strong>💡 Giải thích chi tiết:</strong> ${q.explanation}
-          </div>
-        </div>
-      `;
-    });
-
-    return quizHtml;
-  }
-
-  function renderFlashcardsSection(flashcards) {
-    if (!flashcards || flashcards.length === 0) {
-      return `<h3 class="tab-pane-title"><span>📇</span> Flashcards Thuật ngữ</h3><p>Chưa có flashcard cho bài này.</p>`;
-    }
-
-    let fcHtml = `
-      <h3 class="tab-pane-title"><span>📇</span> Flashcards Ghi nhớ Thuật ngữ (Bấm để lật thẻ)</h3>
-      <p style="margin-bottom: 15px; font-size: 14px; color: var(--text-secondary);">
-        Nhấp chuột vào bất kỳ thẻ nào để lật sang mặt sau xem định nghĩa:
-      </p>
-      <div class="flashcards-grid">
-    `;
-
-    flashcards.forEach(card => {
-      fcHtml += `
-        <div class="flashcard-card" onclick="this.classList.toggle('flipped')">
-          <div class="flashcard-inner">
-            <div class="flashcard-front">
-              <h4>${card.front}</h4>
-              <span class="hint">Bấm để lật mặt sau ↻</span>
-            </div>
-            <div class="flashcard-back">
-              <p>${card.back}</p>
-            </div>
-          </div>
-        </div>
-      `;
-    });
-
-    fcHtml += `</div>`;
-    return fcHtml;
-  }
-
-  // ================= 4. MATH RENDERING HELPER =================
-  function triggerMathRender() {
-    if (window.renderMathInElement) {
-      renderMathInElement(contentPanel, {
-        delimiters: [
-          { left: "$$", right: "$$", display: true },
-          { left: "$", right: "$", display: false }
-        ],
-        throwOnError: false
-      });
+  function loadJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (_) {
+      return fallback;
     }
   }
 
-  // ================= 5. EVENT HANDLERS & SEARCH HUB =================
-  categoryMenu.addEventListener("click", e => {
-    const btn = e.target.closest(".cat-btn");
-    if (!btn) return;
-    document.querySelectorAll(".cat-btn").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    state.activeTab = btn.dataset.tab;
-    const currentCourse = window.AIO_COURSES.find(c => c.id === state.activeCourseId);
-    const currentLesson = currentCourse.lessons.find(l => l.id === state.activeLessonId);
-    renderActiveTabContent(currentLesson);
-  });
-
-  function openSearchHub() {
-    state.isSearchHubOpen = true;
-    renderCourseTabs();
-    document.getElementById("lesson-bar").classList.add("hidden");
-    standardView.classList.add("hidden");
-    searchHubView.classList.remove("hidden");
-    globalSearchInput.focus();
-    performSearch();
+  function saveJSON(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (_) {}
   }
 
-  function closeSearchHub() {
-    state.isSearchHubOpen = false;
-    searchHubView.classList.add("hidden");
-    standardView.classList.remove("hidden");
-    document.getElementById("lesson-bar").classList.remove("hidden");
-    renderCourseTabs();
-    renderLessonContent();
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
-  btnSearchHub.addEventListener("click", openSearchHub);
+  /**
+   * Formats inline English text with bilingual annotations like:
+   * term ("nghĩa tiếng Việt") -> highlighted cleanly, while preserving KaTeX ($...$).
+   */
+  function formatBilingualHtml(text) {
+    const safe = escapeHtml(text);
+    // Bold **...**
+    const withBold = safe.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    // Inline code `...`
+    const withCode = withBold.replace(/`([^`]+)`/g, "<code>$1</code>");
+    // Highlight ("Vietnamese meaning") right after technical terms
+    return withCode.replace(/\(&quot;([^&]+?)&quot;\)/g, '<span class="bi-vi">("$1")</span>');
+  }
 
-  // Search Logic
-  globalSearchInput.addEventListener("input", performSearch);
-  clearSearchBtn.addEventListener("click", () => {
-    globalSearchInput.value = "";
-    performSearch();
-    globalSearchInput.focus();
-  });
+  // --------------------------------------------------------------------------
+  // Toast notifications
+  // --------------------------------------------------------------------------
+  let toastTimer = null;
+  function showToast(msg) {
+    const box = document.getElementById("toastBox");
+    if (!box) return;
+    box.textContent = msg;
+    box.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => box.classList.remove("show"), 2600);
+  }
 
-  searchTagsContainer.addEventListener("click", e => {
-    const pill = e.target.closest(".tag-pill");
-    if (!pill) return;
-    document.querySelectorAll(".tag-pill").forEach(p => p.classList.remove("active"));
-    pill.classList.add("active");
-    state.activeSearchTag = pill.dataset.tag;
-    performSearch();
-  });
+  // --------------------------------------------------------------------------
+  // Color Scheme Toggle (Two-state divergence model per modern-web-guidance)
+  // --------------------------------------------------------------------------
+  const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
 
-  function performSearch() {
-    const query = globalSearchInput.value.toLowerCase().trim();
-    const tag = state.activeSearchTag;
-    searchResultsContainer.innerHTML = "";
+  function getSystemScheme() {
+    return darkMedia.matches ? "dark" : "light";
+  }
 
-    const allLessons = [];
-    window.AIO_COURSES.forEach(c => {
-      c.lessons.forEach(l => {
-        allLessons.push({ ...l, courseId: c.id, courseTitle: c.title });
-      });
-    });
-
-    const filtered = allLessons.filter(lesson => {
-      const matchTag = tag === "all" || (lesson.tags && lesson.tags.includes(tag)) || lesson.courseId === tag;
-      const matchQuery = !query ||
-        lesson.title.toLowerCase().includes(query) ||
-        lesson.description.toLowerCase().includes(query) ||
-        (lesson.tags && lesson.tags.some(t => t.toLowerCase().includes(query))) ||
-        (lesson.content.theory && lesson.content.theory.toLowerCase().includes(query));
-      return matchTag && matchQuery;
-    });
-
-    if (filtered.length === 0) {
-      searchResultsContainer.innerHTML = `
-        <div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: var(--text-muted);">
-          <p style="font-size: 18px;">Không tìm thấy bài học nào phù hợp với từ khóa "${query}".</p>
-        </div>
-      `;
-      return;
+  function applyStoredScheme() {
+    let stored = null;
+    try {
+      stored = localStorage.getItem(STORAGE_KEYS.theme);
+    } catch (_) {}
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.content = stored === "dark" || stored === "light" ? stored : "light dark";
     }
-
-    filtered.forEach(lesson => {
-      const card = document.createElement("div");
-      card.className = "search-card";
-      card.innerHTML = `
-        <div class="search-card-badge">${lesson.courseTitle}</div>
-        <h4>${lesson.title}</h4>
-        <p>${lesson.description}</p>
-        <div style="margin-top: 10px; display: flex; gap: 4px; flex-wrap: wrap;">
-          ${(lesson.tags || []).map(t => `<span style="font-size: 11px; background: var(--bg-surface); padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border-color); color: var(--text-muted);">#${t}</span>`).join("")}
-        </div>
-      `;
-      card.addEventListener("click", () => {
-        state.activeCourseId = lesson.courseId;
-        state.activeLessonId = lesson.id;
-        state.isSearchHubOpen = false;
-        closeSearchHub();
-      });
-      searchResultsContainer.appendChild(card);
-    });
   }
 
-  // Keyboard shortcut Ctrl+K / Cmd+K
-  document.addEventListener("keydown", e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-      e.preventDefault();
-      if (state.isSearchHubOpen) {
-        closeSearchHub();
+  function toggleColorScheme() {
+    let stored = null;
+    try {
+      stored = localStorage.getItem(STORAGE_KEYS.theme);
+    } catch (_) {}
+    const currentRendered = stored === "dark" || stored === "light" ? stored : getSystemScheme();
+    const target = currentRendered === "dark" ? "light" : "dark";
+    const system = getSystemScheme();
+
+    try {
+      if (target === system) {
+        localStorage.removeItem(STORAGE_KEYS.theme);
       } else {
-        openSearchHub();
+        localStorage.setItem(STORAGE_KEYS.theme, target);
       }
+    } catch (_) {}
+
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.content = target === system ? "light dark" : target;
     }
-    if (e.key === "Escape" && state.isSearchHubOpen) {
-      closeSearchHub();
-    }
+    showToast(target === system ? `Theme: System (${system})` : `Theme pinned: ${target}`);
+  }
+
+  window.addEventListener("storage", (e) => {
+    if (e.key === STORAGE_KEYS.theme) applyStoredScheme();
   });
 
-  // Global helper functions
-  window.handleQuizAnswer = (qIndex, chosenIndex, correctIndex) => {
-    const quizItem = document.querySelector(`.quiz-item[data-quiz="${qIndex}"]`);
-    const options = quizItem.querySelectorAll(".quiz-opt-btn");
-    const explanation = document.getElementById(`quiz-exp-${qIndex}`);
+  // --------------------------------------------------------------------------
+  // Native <dialog> light-dismiss fallback (for browsers without closedby)
+  // --------------------------------------------------------------------------
+  function attachDialogLightDismissFallback(dialog) {
+    if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
+    dialog.addEventListener("click", (event) => {
+      if (event.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      const inside =
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width;
+      if (!inside) dialog.close();
+    });
+  }
 
-    options.forEach((btn, idx) => {
-      btn.disabled = true;
-      if (idx === correctIndex) {
-        btn.classList.add("correct");
-        btn.querySelector(".opt-label").textContent = "✓";
-      } else if (idx === chosenIndex) {
-        btn.classList.add("incorrect");
-        btn.querySelector(".opt-label").textContent = "✗";
+  // --------------------------------------------------------------------------
+  // Web Speech API (English pronunciation for AI/ML terms)
+  // --------------------------------------------------------------------------
+  function loadEnglishVoices() {
+    if (!("speechSynthesis" in window)) return;
+    const all = window.speechSynthesis.getVoices();
+    const enVoices = all.filter((v) => /^en[-_]/i.test(v.lang));
+    state.voices = enVoices;
+    const sel = document.getElementById("voiceSelect");
+    if (!sel) return;
+    const prev = state.selectedVoiceURI;
+    sel.innerHTML = `<option value="">🔊 Voice: Default EN</option>` +
+      enVoices
+        .map((v) => `<option value="${escapeHtml(v.voiceURI)}">🔊 ${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`)
+        .join("");
+    if (prev && enVoices.some((v) => v.voiceURI === prev)) {
+      sel.value = prev;
+    }
+  }
+
+  function speakEn(text) {
+    if (!("speechSynthesis" in window)) {
+      showToast("Speech synthesis is not supported in this browser.");
+      return;
+    }
+    const cleaned = String(text || "").replace(/\(".*?"\)/g, "").trim();
+    if (!cleaned) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(cleaned);
+    utter.lang = "en-US";
+    utter.rate = 0.96;
+    if (state.selectedVoiceURI) {
+      const match = state.voices.find((v) => v.voiceURI === state.selectedVoiceURI);
+      if (match) utter.voice = match;
+    }
+    window.speechSynthesis.speak(utter);
+  }
+
+  // --------------------------------------------------------------------------
+  // Math (KaTeX) & Code (Highlight.js) post-render enhancement
+  // --------------------------------------------------------------------------
+  function enhanceRenderedContent(rootEl) {
+    if (!rootEl) return;
+    if (typeof window.renderMathInElement === "function") {
+      try {
+        window.renderMathInElement(rootEl, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "$", right: "$", display: false }
+          ],
+          throwOnError: false
+        });
+      } catch (err) {
+        console.warn("KaTeX render warning:", err);
+      }
+    }
+    if (window.hljs) {
+      rootEl.querySelectorAll("pre code").forEach((block) => {
+        try {
+          window.hljs.highlightElement(block);
+        } catch (_) {}
+      });
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Course & Lesson Helpers + URL Hash Sync
+  // --------------------------------------------------------------------------
+  function getCourse(id = state.courseId) {
+    return window.AIO_COURSES[id];
+  }
+
+  function getCurrentLesson() {
+    const course = getCourse();
+    return course && course.lessons ? course.lessons[state.lessonId] : null;
+  }
+
+  function getAllReadyLessons() {
+    const list = [];
+    Object.values(window.AIO_COURSES).forEach((course) => {
+      Object.values(course.lessons || {}).forEach((lesson) => {
+        list.push({ course, lesson });
+      });
+    });
+    return list;
+  }
+
+  function syncURL() {
+    const params = new URLSearchParams();
+    params.set("view", state.view);
+    if (state.view === "lesson") {
+      params.set("c", state.courseId);
+      params.set("l", state.lessonId);
+      params.set("t", state.tab);
+    }
+    const nextHash = "#" + params.toString();
+    if (window.location.hash !== nextHash) {
+      history.replaceState(null, "", nextHash);
+    }
+  }
+
+  function initFromURL() {
+    const hash = window.location.hash.replace(/^#/, "");
+    if (!hash) return;
+    const params = new URLSearchParams(hash);
+    const v = params.get("view");
+    const c = params.get("c");
+    const l = params.get("l");
+    const t = params.get("t");
+
+    if (c && window.AIO_COURSES[c]) state.courseId = c;
+    const course = getCourse();
+    if (l && course && course.lessons[l]) state.lessonId = l;
+    if (t && ["lecture", "math", "glossary", "code", "deepqa", "quiz"].includes(t)) {
+      state.tab = t;
+    }
+    if (v && ["lesson", "glossary", "notes"].includes(v)) {
+      state.view = v;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Navigation Rendering
+  // --------------------------------------------------------------------------
+  function updateNotesBadge() {
+    const el = document.getElementById("notesBadge");
+    if (el) el.textContent = String(state.notes.length);
+  }
+
+  function renderCourseTabs() {
+    const container = document.getElementById("courseTabsContainer");
+    if (!container) return;
+    container.innerHTML = Object.values(window.AIO_COURSES)
+      .map((course) => {
+        const readyCount = Object.keys(course.lessons || {}).length;
+        const totalCount = course.roadmap.length;
+        const active = state.view === "lesson" && state.courseId === course.id;
+        return `
+          <button type="button" class="btn-pill ${active ? "active" : ""}" data-course-id="${escapeHtml(course.id)}">
+            <span>${escapeHtml(course.code)}</span>
+            <span class="pill-count">${readyCount}/${totalCount}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    container.querySelectorAll("[data-course-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cid = btn.getAttribute("data-course-id");
+        selectCourse(cid);
+      });
+    });
+
+    document.getElementById("btnNavAllGlossary")?.classList.toggle("active", state.view === "glossary");
+    document.getElementById("btnNavNotes")?.classList.toggle("active", state.view === "notes");
+  }
+
+  function renderLessonTabs() {
+    const container = document.getElementById("lessonTabsContainer");
+    const course = getCourse();
+    if (!container || !course) return;
+
+    container.innerHTML = course.roadmap
+      .map((item) => {
+        const isReady = item.status === "ready" && Boolean(course.lessons[item.id]);
+        const isActive = state.view === "lesson" && state.lessonId === item.id;
+        const icon = isReady ? "✅" : "⏳";
+        const dateTag = item.date ? `${item.date} · ` : "";
+        return `
+          <button
+            type="button"
+            class="btn-pill ${isActive ? "active" : ""} ${isReady ? "" : "is-planned"}"
+            data-lesson-id="${escapeHtml(item.id)}"
+            data-ready="${isReady ? "1" : "0"}"
+          >
+            <span>${icon}</span>
+            <span>${escapeHtml(dateTag + item.title)}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    container.querySelectorAll("[data-lesson-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const lid = btn.getAttribute("data-lesson-id");
+        const isReady = btn.getAttribute("data-ready") === "1";
+        if (!isReady) {
+          showToast("Planned lesson — ask Antigravity to ingest its Pre-class, Slide & Quiz PDFs!");
+          return;
+        }
+        state.view = "lesson";
+        state.lessonId = lid;
+        state.fcIndex = 0;
+        state.fcFlipped = false;
+        renderAll();
+        btn.scrollIntoView({ block: "nearest", inline: "nearest" });
+      });
+    });
+  }
+
+  function selectCourse(courseId) {
+    const course = window.AIO_COURSES[courseId];
+    if (!course) return;
+    const readyIds = Object.keys(course.lessons || {});
+    if (readyIds.length === 0) {
+      state.courseId = courseId;
+      renderCourseTabs();
+      renderLessonTabs();
+      showToast(`${course.code} has ${course.roadmap.length} planned lessons ready to ingest.`);
+      return;
+    }
+    state.view = "lesson";
+    state.courseId = courseId;
+    if (!course.lessons[state.lessonId]) {
+      state.lessonId = readyIds[0];
+    }
+    state.fcIndex = 0;
+    state.fcFlipped = false;
+    renderAll();
+  }
+
+  // --------------------------------------------------------------------------
+  // Lesson Hero & Tabs
+  // --------------------------------------------------------------------------
+  function renderHero(lesson, course) {
+    document.getElementById("heroBadge").textContent = `${course.code} · ${lesson.moduleLabel || course.name}`;
+    document.getElementById("heroDate").textContent = lesson.date ? `Session ${lesson.date}` : "";
+    document.getElementById("heroTitleEn").textContent = lesson.title;
+    document.getElementById("heroTitleVi").textContent = lesson.subtitleVi ? `("${lesson.subtitleVi}")` : "";
+    document.getElementById("heroSummary").innerHTML = formatBilingualHtml(lesson.summary);
+
+    const sourcesEl = document.getElementById("heroSources");
+    sourcesEl.innerHTML = (lesson.sources || [])
+      .map((s) => `<span class="source-chip">📄 ${escapeHtml(s)}</span>`)
+      .join("");
+
+    // Progress stats
+    const totalTerms = (lesson.glossary || []).length;
+    const knownCount = (lesson.glossary || []).filter((g) => state.knownTerms.has(`${lesson.id}::${g.term}`)).length;
+    const totalQuiz = (lesson.quizzes || []).length;
+    const lessonAnswers = state.quizAnswers[lesson.id] || {};
+    let correctNow = 0;
+    let answeredNow = 0;
+    (lesson.quizzes || []).forEach((q) => {
+      if (lessonAnswers[q.id] !== undefined) {
+        answeredNow++;
+        if (lessonAnswers[q.id] === q.answer) correctNow++;
       }
     });
 
-    explanation.style.display = "block";
-  };
+    document.getElementById("heroStats").innerHTML = `
+      <span class="stat-badge">🗂️ Flashcards Mastered: ${knownCount} / ${totalTerms}</span>
+      <span class="stat-badge">📝 Quiz Progress: ${correctNow} / ${totalQuiz} correct (${answeredNow} answered)</span>
+      <span class="stat-badge">💻 PyTorch Snippets: ${(lesson.codeExamples || []).length}</span>
+    `;
+  }
 
-  window.copyCode = btn => {
-    const pre = btn.closest(".code-container").querySelector("pre code");
-    navigator.clipboard.writeText(pre.innerText).then(() => {
-      const originalText = btn.textContent;
-      btn.textContent = "Đã chép! ✓";
-      btn.style.background = "#10b981";
-      setTimeout(() => {
-        btn.textContent = originalText;
-        btn.style.background = "";
-      }, 2000);
+  function updateSidebarSelection() {
+    const tabs = Array.from(document.querySelectorAll("#sidebarNav [role='tab']"));
+    tabs.forEach((tab) => {
+      const active = tab.getAttribute("data-tab") === state.tab;
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+      tab.toggleAttribute("focusgroupstart", active);
     });
-  };
-
-  function escapeHtml(text) {
-    const map = {
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#039;'
-    };
-    return text.replace(/[&<>"']/g, m => map[m]);
+    const panel = document.getElementById("lessonContentPanel");
+    if (panel) {
+      panel.setAttribute("aria-labelledby", `tab-${state.tab}`);
+    }
   }
 
-  function updateView() {
+  function renderLessonTabContent(lesson) {
+    const panel = document.getElementById("lessonContentPanel");
+    if (!panel || !lesson) return;
+
+    if (state.tab === "lecture") renderLectureTab(panel, lesson);
+    else if (state.tab === "math") renderMathTab(panel, lesson);
+    else if (state.tab === "glossary") renderGlossaryTab(panel, lesson);
+    else if (state.tab === "code") renderCodeTab(panel, lesson);
+    else if (state.tab === "deepqa") renderDeepQATab(panel, lesson);
+    else if (state.tab === "quiz") renderQuizTab(panel, lesson);
+
+    enhanceRenderedContent(panel);
+  }
+
+  // --------------------------------------------------------------------------
+  // Tab 1: Core Lecture
+  // --------------------------------------------------------------------------
+  function renderResponsiveTable(table, idx) {
+    const capId = `tbl-cap-${idx}-${Math.random().toString(36).slice(2, 7)}`;
+    const headers = table.headers || [];
+    const rowsHtml = (table.rows || [])
+      .map((row) => {
+        const cells = row
+          .map((cell, cIdx) => {
+            if (cIdx === 0) {
+              return `<th scope="row">${formatBilingualHtml(cell)}</th>`;
+            }
+            return `<td data-label="${escapeHtml(headers[cIdx] || "")}">${formatBilingualHtml(cell)}</td>`;
+          })
+          .join("");
+        return `<tr>${cells}</tr>`;
+      })
+      .join("");
+
+    return `
+      <div tabindex="0" role="region" aria-labelledby="${capId}" class="table-wrapper">
+        <table class="data-table">
+          <caption id="${capId}">${escapeHtml(table.caption || "Comparison Table")}</caption>
+          <thead>
+            <tr>${headers.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join("")}</tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function renderLectureTab(panel, lesson) {
+    const sectionsHtml = (lesson.lectureSections || [])
+      .map((sec, sIdx) => {
+        const blocksHtml = (sec.blocks || [])
+          .map((b) => {
+            if (b.type === "p") {
+              return `<p>${formatBilingualHtml(b.text)}</p>`;
+            }
+            if (b.type === "h3") {
+              return `<h3>${formatBilingualHtml(b.text)}</h3>`;
+            }
+            if (b.type === "list") {
+              const tag = b.ordered ? "ol" : "ul";
+              return `<${tag}>${b.items.map((it) => `<li>${formatBilingualHtml(it)}</li>`).join("")}</${tag}>`;
+            }
+            if (b.type === "callout") {
+              return `
+                <div class="callout ${escapeHtml(b.variant || "")}">
+                  ${b.title ? `<div class="callout-title">${formatBilingualHtml(b.title)}</div>` : ""}
+                  <div>${formatBilingualHtml(b.text)}</div>
+                </div>
+              `;
+            }
+            if (b.type === "formula") {
+              return `
+                <div class="formula-box">
+                  ${b.label ? `<div class="formula-label">${escapeHtml(b.label)}</div>` : ""}
+                  <div>${b.latex}</div>
+                  ${b.note ? `<p style="margin-top:8px;margin-bottom:0;font-size:0.88rem;color:var(--muted);">${formatBilingualHtml(b.note)}</p>` : ""}
+                </div>
+              `;
+            }
+            if (b.type === "pipeline") {
+              const nodes = b.steps
+                .map((st, i) => {
+                  const arrow = i < b.steps.length - 1 ? `<span class="pipe-arrow" aria-hidden="true">→</span>` : "";
+                  return `
+                    <div class="pipe-node ${escapeHtml(st.kind || "fe")}">
+                      <div class="pipe-stage">${escapeHtml(st.stage)}</div>
+                      <div class="pipe-title">${escapeHtml(st.title)}</div>
+                      <div class="pipe-shape">${escapeHtml(st.shape || "")}</div>
+                    </div>
+                    ${arrow}
+                  `;
+                })
+                .join("");
+              return `<div class="pipeline-flow" aria-label="CNN Architecture Flow">${nodes}</div>`;
+            }
+            if (b.type === "table") {
+              return renderResponsiveTable(b, sIdx);
+            }
+            return "";
+          })
+          .join("");
+
+        return `
+          <article class="section-card">
+            <h2>${escapeHtml(sec.icon || "📘")} ${formatBilingualHtml(sec.title)}</h2>
+            ${blocksHtml}
+          </article>
+        `;
+      })
+      .join("");
+
+    panel.innerHTML = sectionsHtml;
+  }
+
+  // --------------------------------------------------------------------------
+  // Tab 2: Math & Formulas
+  // --------------------------------------------------------------------------
+  function renderMathTab(panel, lesson) {
+    const formulasHtml = (lesson.formulas || [])
+      .map(
+        (f) => `
+      <article class="section-card">
+        <h2>📐 ${formatBilingualHtml(f.title)}</h2>
+        <div class="formula-box">
+          <div class="formula-label">${escapeHtml(f.category || "Formula")}</div>
+          <div>${f.latex}</div>
+        </div>
+        ${f.intuition ? `<p>${formatBilingualHtml(f.intuition)}</p>` : ""}
+        ${
+          f.symbols && f.symbols.length
+            ? `<h3>Symbol Definitions</h3>
+               <ul>${f.symbols.map((s) => `<li>${formatBilingualHtml(s)}</li>`).join("")}</ul>`
+            : ""
+        }
+        ${
+          f.workedExample
+            ? `<div class="callout success">
+                 <div class="callout-title">🧮 Worked Example: ${formatBilingualHtml(f.workedExample.title)}</div>
+                 <div>${f.workedExample.steps.map((st) => `<p style="margin-bottom:6px;">${formatBilingualHtml(st)}</p>`).join("")}</div>
+               </div>`
+            : ""
+        }
+      </article>
+    `
+      )
+      .join("");
+
+    panel.innerHTML = formulasHtml || `<div class="section-card"><p>No formulas added for this lesson yet.</p></div>`;
+  }
+
+  // --------------------------------------------------------------------------
+  // Tab 3: Glossary & 3D Flashcards
+  // --------------------------------------------------------------------------
+  function renderGlossaryTab(panel, lesson) {
+    const allTerms = lesson.glossary || [];
+    const deck = state.fcOnlyUnknown
+      ? allTerms.filter((g) => !state.knownTerms.has(`${lesson.id}::${g.term}`))
+      : allTerms;
+
+    if (state.fcIndex >= deck.length) state.fcIndex = 0;
+    const current = deck[state.fcIndex];
+    const isKnown = current ? state.knownTerms.has(`${lesson.id}::${current.term}`) : false;
+
+    const flashcardSection = current
+      ? `
+      <section class="section-card">
+        <div class="fc-toolbar">
+          <h2 style="margin:0;">🗂️ Interactive 3D Flashcards (${state.fcIndex + 1} / ${deck.length})</h2>
+          <label class="radio-chip" style="font-size:0.86rem;font-weight:700;">
+            <input type="checkbox" id="chkUnknownOnly" ${state.fcOnlyUnknown ? "checked" : ""} />
+            Unmastered only
+          </label>
+        </div>
+
+        <div class="fc-stage">
+          <div class="fc-card ${state.fcFlipped ? "flipped" : ""}" id="fcCard" tabindex="0" role="button" aria-label="Flip flashcard">
+            <div class="fc-face fc-front">
+              <div class="fc-tag">${escapeHtml(current.category || "Core Term")}</div>
+              <div class="fc-term">${escapeHtml(current.term)}</div>
+              <button type="button" class="btn-sm" id="btnFcSpeak" style="margin-bottom:10px;">🔊 Pronounce</button>
+              <div class="fc-hint">Click card (or press Space) to reveal Vietnamese meaning &amp; intuition</div>
+            </div>
+            <div class="fc-face fc-back">
+              <div class="fc-tag">${escapeHtml(current.term)}</div>
+              <div class="fc-vi">"${escapeHtml(current.vi)}"</div>
+              <div class="fc-def">${formatBilingualHtml(current.definition)}</div>
+              ${current.example ? `<div class="fc-example"><strong>Example:</strong> ${formatBilingualHtml(current.example)}</div>` : ""}
+            </div>
+          </div>
+        </div>
+
+        <div class="fc-controls">
+          <button type="button" class="btn-secondary" id="btnFcPrev">← Previous</button>
+          <button type="button" class="btn-secondary" id="btnFcFlip">🔄 Flip Card</button>
+          <button type="button" class="${isKnown ? "btn-primary" : "btn-secondary"}" id="btnFcKnown">
+            ${isKnown ? "✅ Mastered" : "☐ Mark Mastered"}
+          </button>
+          <button type="button" class="btn-secondary" id="btnFcNext">Next →</button>
+        </div>
+      </section>
+    `
+      : `
+      <section class="section-card">
+        <div class="fc-toolbar">
+          <h2 style="margin:0;">🎉 All terms in this lesson are mastered!</h2>
+          <button type="button" class="btn-secondary" id="btnShowAllFc">Show All Terms</button>
+        </div>
+      </section>
+    `;
+
+    const tableRows = allTerms
+      .map((g) => {
+        const known = state.knownTerms.has(`${lesson.id}::${g.term}`);
+        return `
+          <tr>
+            <th scope="row">
+              <strong>${escapeHtml(g.term)}</strong>
+              <button type="button" class="btn-sm speak-term-btn" data-speak="${escapeHtml(g.term)}" style="margin-left:6px;" title="Pronounce">🔊</button>
+            </th>
+            <td data-label="Vietnamese"><span class="bi-vi">"${escapeHtml(g.vi)}"</span></td>
+            <td data-label="Explanation">${formatBilingualHtml(g.definition)}</td>
+            <td data-label="Status">
+              <button type="button" class="btn-sm toggle-known-btn" data-term="${escapeHtml(g.term)}">
+                ${known ? "✅ Known" : "☐ Learn"}
+              </button>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    panel.innerHTML = `
+      ${flashcardSection}
+      <section class="section-card">
+        <h2>📖 Lesson Bilingual Glossary (${allTerms.length} terms)</h2>
+        <div tabindex="0" role="region" aria-labelledby="glossaryTableCap" class="table-wrapper">
+          <table class="data-table">
+            <caption id="glossaryTableCap">English Technical Terms &amp; Vietnamese Equivalents</caption>
+            <thead>
+              <tr>
+                <th scope="col">English Term</th>
+                <th scope="col">Vietnamese ("Thuật ngữ")</th>
+                <th scope="col">Explanation</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </div>
+      </section>
+    `;
+
+    // Wire flashcard events
+    const fcCard = document.getElementById("fcCard");
+    if (fcCard) {
+      fcCard.addEventListener("click", (e) => {
+        if (e.target.closest("#btnFcSpeak")) return;
+        state.fcFlipped = !state.fcFlipped;
+        fcCard.classList.toggle("flipped", state.fcFlipped);
+      });
+      fcCard.addEventListener("keydown", (e) => {
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          state.fcFlipped = !state.fcFlipped;
+          fcCard.classList.toggle("flipped", state.fcFlipped);
+        }
+      });
+    }
+
+    document.getElementById("btnFcSpeak")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (current) speakEn(current.term);
+    });
+
+    document.getElementById("btnFcFlip")?.addEventListener("click", () => {
+      state.fcFlipped = !state.fcFlipped;
+      document.getElementById("fcCard")?.classList.toggle("flipped", state.fcFlipped);
+    });
+
+    document.getElementById("btnFcPrev")?.addEventListener("click", () => {
+      state.fcIndex = (state.fcIndex - 1 + deck.length) % deck.length;
+      state.fcFlipped = false;
+      renderLessonTabContent(lesson);
+    });
+
+    document.getElementById("btnFcNext")?.addEventListener("click", () => {
+      state.fcIndex = (state.fcIndex + 1) % deck.length;
+      state.fcFlipped = false;
+      renderLessonTabContent(lesson);
+    });
+
+    document.getElementById("btnFcKnown")?.addEventListener("click", () => {
+      if (!current) return;
+      toggleKnownTerm(lesson.id, current.term);
+      renderHero(lesson, getCourse());
+      renderLessonTabContent(lesson);
+    });
+
+    document.getElementById("chkUnknownOnly")?.addEventListener("change", (e) => {
+      state.fcOnlyUnknown = e.target.checked;
+      state.fcIndex = 0;
+      state.fcFlipped = false;
+      renderLessonTabContent(lesson);
+    });
+
+    document.getElementById("btnShowAllFc")?.addEventListener("click", () => {
+      state.fcOnlyUnknown = false;
+      state.fcIndex = 0;
+      renderLessonTabContent(lesson);
+    });
+
+    panel.querySelectorAll(".speak-term-btn").forEach((btn) => {
+      btn.addEventListener("click", () => speakEn(btn.getAttribute("data-speak")));
+    });
+
+    panel.querySelectorAll(".toggle-known-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        toggleKnownTerm(lesson.id, btn.getAttribute("data-term"));
+        renderHero(lesson, getCourse());
+        renderLessonTabContent(lesson);
+      });
+    });
+  }
+
+  function toggleKnownTerm(lessonId, term) {
+    const key = `${lessonId}::${term}`;
+    if (state.knownTerms.has(key)) state.knownTerms.delete(key);
+    else state.knownTerms.add(key);
+    saveJSON(STORAGE_KEYS.knownTerms, Array.from(state.knownTerms));
+  }
+
+  // --------------------------------------------------------------------------
+  // Tab 4: Code & PyTorch
+  // --------------------------------------------------------------------------
+  function renderCodeTab(panel, lesson) {
+    const cardsHtml = (lesson.codeExamples || [])
+      .map(
+        (ex, idx) => `
+      <article class="code-card">
+        <div class="code-header">
+          <span>💻 ${escapeHtml(ex.title)}</span>
+          <button type="button" class="btn-sm copy-code-btn" data-code-idx="${idx}" style="background:#21262d;color:#f0f6fc;border-color:#30363d;">📋 Copy</button>
+        </div>
+        <pre><code class="language-${escapeHtml(ex.lang || "python")}">${escapeHtml(ex.code)}</code></pre>
+        ${ex.explanation ? `<div class="code-note">${formatBilingualHtml(ex.explanation)}</div>` : ""}
+      </article>
+    `
+      )
+      .join("");
+
+    panel.innerHTML = `
+      <section class="section-card">
+        <h2>💻 PyTorch Implementation &amp; Architecture Patterns</h2>
+        <p>Verified runnable PyTorch snippets corresponding to the lecture slides, reading guide, and quiz experiments.</p>
+        ${cardsHtml}
+      </section>
+    `;
+
+    panel.querySelectorAll(".copy-code-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const idx = Number(btn.getAttribute("data-code-idx"));
+        const code = lesson.codeExamples[idx]?.code || "";
+        try {
+          await navigator.clipboard.writeText(code);
+          showToast("Copied code to clipboard!");
+        } catch (_) {
+          showToast("Select and copy manually (clipboard unavailable).");
+        }
+      });
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Tab 5: Study with AI & Pre-class Q&A
+  // --------------------------------------------------------------------------
+  function renderDeepQATab(panel, lesson) {
+    const groups = lesson.qaGroups || [];
+    panel.innerHTML = groups
+      .map(
+        (grp) => `
+      <section class="section-card">
+        <h2>${escapeHtml(grp.icon || "🧠")} ${formatBilingualHtml(grp.title)}</h2>
+        ${grp.description ? `<p style="color:var(--muted);">${formatBilingualHtml(grp.description)}</p>` : ""}
+        ${grp.items
+          .map(
+            (item, i) => `
+          <details class="qa-item">
+            <summary>
+              <span><strong>Q${i + 1}.</strong> ${formatBilingualHtml(item.question)}</span>
+            </summary>
+            <div class="qa-answer">
+              ${item.hint ? `<p style="font-size:0.86rem;color:var(--muted);"><em>Hint: ${formatBilingualHtml(item.hint)}</em></p>` : ""}
+              <div>${item.answer.map((p) => `<p>${formatBilingualHtml(p)}</p>`).join("")}</div>
+            </div>
+          </details>
+        `
+          )
+          .join("")}
+      </section>
+    `
+      )
+      .join("");
+  }
+
+  // --------------------------------------------------------------------------
+  // Tab 6: Interactive Quiz Practice
+  // --------------------------------------------------------------------------
+  function renderQuizTab(panel, lesson) {
+    const allQuizzes = lesson.quizzes || [];
+    const answers = state.quizAnswers[lesson.id] || {};
+
+    const filtered = allQuizzes.filter((q) => {
+      if (state.quizFilter === "official") return q.source === "official";
+      if (state.quizFilter === "extra") return q.source === "extra";
+      if (state.quizFilter === "wrong") {
+        const chosen = answers[q.id];
+        return chosen === undefined || chosen !== q.answer;
+      }
+      return true;
+    });
+
+    let correctCount = 0;
+    let answeredCount = 0;
+    allQuizzes.forEach((q) => {
+      if (answers[q.id] !== undefined) {
+        answeredCount++;
+        if (answers[q.id] === q.answer) correctCount++;
+      }
+    });
+
+    const letters = ["A", "B", "C", "D"];
+    const cardsHtml = filtered
+      .map((q) => {
+        const chosen = answers[q.id];
+        const isAnswered = chosen !== undefined;
+        const isCorrect = isAnswered && chosen === q.answer;
+        const cardState = !isAnswered ? "" : isCorrect ? "answered-correct" : "answered-wrong";
+        const srcBadge =
+          q.source === "official"
+            ? `<span class="quiz-source official">From AIO Quiz</span>`
+            : `<span class="quiz-source extra">AI Extra</span>`;
+
+        const optsHtml = q.options
+          .map((opt, oIdx) => {
+            let cls = "";
+            if (isAnswered) {
+              if (oIdx === q.answer) cls = "is-correct";
+              else if (oIdx === chosen) cls = "is-wrong";
+            }
+            return `
+              <button type="button" class="quiz-opt ${cls}" data-qid="${escapeHtml(q.id)}" data-oidx="${oIdx}" ${isAnswered ? "disabled" : ""}>
+                <span class="opt-letter">${letters[oIdx] || oIdx + 1}</span>
+                <span>${formatBilingualHtml(opt)}</span>
+              </button>
+            `;
+          })
+          .join("");
+
+        return `
+          <article class="quiz-card ${cardState}">
+            <div class="quiz-meta">
+              <span class="quiz-num">Question ${q.number} · ${escapeHtml(q.topic || "")}</span>
+              ${srcBadge}
+            </div>
+            <div class="quiz-prompt">${formatBilingualHtml(q.question)}</div>
+            ${q.mathBlock ? `<div class="formula-box" style="margin-bottom:12px;">${q.mathBlock}</div>` : ""}
+            <div class="quiz-options">${optsHtml}</div>
+            ${
+              isAnswered
+                ? `<div class="quiz-explanation">
+                     <strong>${isCorrect ? "✅ Correct!" : `❌ Incorrect — Correct answer is ${letters[q.answer]}.`}</strong>
+                     <div style="margin-top:6px;">${q.explanation.map((line) => `<p style="margin-bottom:6px;">${formatBilingualHtml(line)}</p>`).join("")}</div>
+                   </div>`
+                : ""
+            }
+          </article>
+        `;
+      })
+      .join("");
+
+    panel.innerHTML = `
+      <section class="section-card">
+        <div class="quiz-toolbar">
+          <div>
+            <h2 style="margin-bottom:4px;">📝 Interactive Quiz Practice</h2>
+            <p style="margin:0;color:var(--muted);font-size:0.88rem;">
+              Score: <strong>${correctCount} / ${allQuizzes.length}</strong> (${answeredCount} answered)
+            </p>
+          </div>
+          <div class="quiz-filters">
+            <button type="button" class="btn-sm ${state.quizFilter === "all" ? "active" : ""}" data-qfilter="all">All (${allQuizzes.length})</button>
+            <button type="button" class="btn-sm ${state.quizFilter === "official" ? "active" : ""}" data-qfilter="official">From AIO Quiz</button>
+            <button type="button" class="btn-sm ${state.quizFilter === "extra" ? "active" : ""}" data-qfilter="extra">AI Extra</button>
+            <button type="button" class="btn-sm ${state.quizFilter === "wrong" ? "active" : ""}" data-qfilter="wrong">Unanswered / Wrong</button>
+            <button type="button" class="btn-sm" id="btnResetQuiz">🔄 Reset Quiz</button>
+          </div>
+        </div>
+      </section>
+      ${cardsHtml || `<div class="section-card"><p>🎉 No questions match this filter (all correct!).</p></div>`}
+    `;
+
+    panel.querySelectorAll("[data-qfilter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.quizFilter = btn.getAttribute("data-qfilter");
+        renderLessonTabContent(lesson);
+      });
+    });
+
+    panel.querySelectorAll(".quiz-opt").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const qid = btn.getAttribute("data-qid");
+        const oidx = Number(btn.getAttribute("data-oidx"));
+        if (!state.quizAnswers[lesson.id]) state.quizAnswers[lesson.id] = {};
+        state.quizAnswers[lesson.id][qid] = oidx;
+        saveJSON(STORAGE_KEYS.quizAnswers, state.quizAnswers);
+        renderHero(lesson, getCourse());
+        renderLessonTabContent(lesson);
+      });
+    });
+
+    document.getElementById("btnResetQuiz")?.addEventListener("click", () => {
+      state.quizAnswers[lesson.id] = {};
+      saveJSON(STORAGE_KEYS.quizAnswers, state.quizAnswers);
+      renderHero(lesson, getCourse());
+      renderLessonTabContent(lesson);
+      showToast("Quiz answers cleared for this lesson.");
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Cross-Lesson Views: All Glossary & Personal Notes
+  // --------------------------------------------------------------------------
+  function renderAllGlossaryView() {
+    const view = document.getElementById("allGlossaryView");
+    const entries = [];
+    getAllReadyLessons().forEach(({ course, lesson }) => {
+      (lesson.glossary || []).forEach((g) => {
+        entries.push({ course, lesson, ...g });
+      });
+    });
+
+    const rows = entries
+      .map(
+        (g) => `
+      <tr>
+        <th scope="row">
+          <strong>${escapeHtml(g.term)}</strong>
+          <button type="button" class="btn-sm all-speak-btn" data-speak="${escapeHtml(g.term)}" style="margin-left:6px;">🔊</button>
+        </th>
+        <td data-label="Vietnamese"><span class="bi-vi">"${escapeHtml(g.vi)}"</span></td>
+        <td data-label="Explanation">${formatBilingualHtml(g.definition)}</td>
+        <td data-label="Lesson">${escapeHtml(g.course.code)}: ${escapeHtml(g.lesson.title)}</td>
+      </tr>
+    `
+      )
+      .join("");
+
+    view.innerHTML = `
+      <section class="section-card">
+        <div class="fc-toolbar">
+          <h2 style="margin:0;">📖 All AIO 2026 Bilingual Glossary (${entries.length} terms)</h2>
+          <input type="search" id="glossaryFilterInput" class="search-input" style="max-width:320px;" placeholder="Filter English or Vietnamese term..." />
+        </div>
+        <div tabindex="0" role="region" aria-labelledby="allGlossaryCap" class="table-wrapper">
+          <table class="data-table" id="allGlossaryTable">
+            <caption id="allGlossaryCap">Cross-module AI/ML Technical Terms (EN + Vietnamese)</caption>
+            <thead>
+              <tr>
+                <th scope="col">English Term</th>
+                <th scope="col">Vietnamese ("Thuật ngữ")</th>
+                <th scope="col">Explanation</th>
+                <th scope="col">Source Lesson</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </section>
+    `;
+
+    enhanceRenderedContent(view);
+
+    view.querySelectorAll(".all-speak-btn").forEach((btn) => {
+      btn.addEventListener("click", () => speakEn(btn.getAttribute("data-speak")));
+    });
+
+    document.getElementById("glossaryFilterInput")?.addEventListener("input", (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      view.querySelectorAll("#allGlossaryTable tbody tr").forEach((tr) => {
+        tr.hidden = q && !tr.textContent.toLowerCase().includes(q);
+      });
+    });
+  }
+
+  function renderMyNotesView() {
+    const view = document.getElementById("myNotesView");
+    const cards = state.notes
+      .map(
+        (n) => `
+      <article class="note-card c-${escapeHtml(n.color || "yellow")}">
+        <div class="quiz-meta">
+          <span class="quiz-num">${escapeHtml(n.lessonTitle || "Study Note")} · ${escapeHtml(n.createdAt || "")}</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-sm jump-note-btn" data-cid="${escapeHtml(n.courseId)}" data-lid="${escapeHtml(n.lessonId)}" data-tab="${escapeHtml(n.tab || "lecture")}">↗ Open</button>
+            <button type="button" class="btn-sm del-note-btn" data-nid="${escapeHtml(n.id)}">🗑️ Delete</button>
+          </div>
+        </div>
+        <div class="note-quote">"${escapeHtml(n.quote)}"</div>
+        ${n.note ? `<p style="margin:0;">${escapeHtml(n.note)}</p>` : `<p style="margin:0;color:var(--muted);font-size:0.84rem;"><em>(Highlight only — no extra comment)</em></p>`}
+      </article>
+    `
+      )
+      .join("");
+
+    view.innerHTML = `
+      <section class="section-card">
+        <div class="fc-toolbar">
+          <div>
+            <h2 style="margin-bottom:4px;">📝 Personal Notes &amp; Highlights (${state.notes.length})</h2>
+            <p style="margin:0;color:var(--muted);font-size:0.88rem;">Select any text while reading a lesson to highlight in 3 colors, listen aloud, or attach a study note.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-secondary" id="btnExportNotes">⬇️ Export JSON</button>
+            <label class="btn-secondary" style="cursor:pointer;">
+              ⬆️ Import JSON
+              <input type="file" id="inputImportNotes" accept="application/json" hidden />
+            </label>
+          </div>
+        </div>
+        ${cards || `<p style="color:var(--muted);">No highlights saved yet. Try selecting a sentence in <strong>Core Lecture</strong>!</p>`}
+      </section>
+    `;
+
+    view.querySelectorAll(".jump-note-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.view = "lesson";
+        state.courseId = btn.getAttribute("data-cid") || state.courseId;
+        state.lessonId = btn.getAttribute("data-lid") || state.lessonId;
+        state.tab = btn.getAttribute("data-tab") || "lecture";
+        renderAll();
+      });
+    });
+
+    view.querySelectorAll(".del-note-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nid = btn.getAttribute("data-nid");
+        state.notes = state.notes.filter((n) => n.id !== nid);
+        saveJSON(STORAGE_KEYS.notes, state.notes);
+        updateNotesBadge();
+        renderMyNotesView();
+        showToast("Deleted note.");
+      });
+    });
+
+    document.getElementById("btnExportNotes")?.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state.notes, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "aio-2026-study-notes.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Exported study notes JSON.");
+    });
+
+    document.getElementById("inputImportNotes")?.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const imported = JSON.parse(String(reader.result));
+          if (!Array.isArray(imported)) throw new Error("Invalid format");
+          state.notes = imported;
+          saveJSON(STORAGE_KEYS.notes, state.notes);
+          updateNotesBadge();
+          renderMyNotesView();
+          showToast(`Imported ${imported.length} notes.`);
+        } catch (_) {
+          showToast("Invalid JSON file.");
+        }
+      };
+      reader.readAsText(file);
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Modals: Roadmap & Global Search
+  // --------------------------------------------------------------------------
+  function openRoadmapDialog() {
+    const dialog = document.getElementById("roadmapDialog");
+    const body = document.getElementById("roadmapDialogBody");
+    if (!dialog || !body) return;
+
+    body.innerHTML = Object.values(window.AIO_COURSES)
+      .map(
+        (course) => `
+      <div class="roadmap-module">
+        <h3>${escapeHtml(course.name)}</h3>
+        <div class="roadmap-list">
+          ${course.roadmap
+            .map((item) => {
+              const ready = item.status === "ready" && Boolean(course.lessons[item.id]);
+              return `
+                <div class="roadmap-item ${ready ? "ready" : ""}" data-rm-cid="${escapeHtml(course.id)}" data-rm-lid="${escapeHtml(item.id)}" data-rm-ready="${ready ? "1" : "0"}">
+                  <span>${item.date ? `<strong>${escapeHtml(item.date)}</strong> · ` : ""}${escapeHtml(item.title)}</span>
+                  <span class="roadmap-status">${ready ? "Ready" : "Planned"}</span>
+                </div>
+              `;
+            })
+            .join("")}
+        </div>
+      </div>
+    `
+      )
+      .join("");
+
+    body.querySelectorAll("[data-rm-ready='1']").forEach((el) => {
+      el.addEventListener("click", () => {
+        state.view = "lesson";
+        state.courseId = el.getAttribute("data-rm-cid");
+        state.lessonId = el.getAttribute("data-rm-lid");
+        dialog.close();
+        renderAll();
+      });
+    });
+
+    dialog.showModal();
+  }
+
+  function runGlobalSearch(query) {
+    const resultsEl = document.getElementById("searchResults");
+    if (!resultsEl) return;
+    const q = query.trim().toLowerCase();
+    const hits = [];
+
+    getAllReadyLessons().forEach(({ course, lesson }) => {
+      // Search lecture sections
+      (lesson.lectureSections || []).forEach((sec) => {
+        const hay = `${sec.title} ${(sec.blocks || []).map((b) => b.text || (b.items || []).join(" ")).join(" ")}`;
+        if (!q || hay.toLowerCase().includes(q)) {
+          hits.push({
+            cat: `${course.code} · Core Lecture`,
+            title: `${lesson.title} — ${sec.title}`,
+            snippet: hay.slice(0, 140),
+            courseId: course.id,
+            lessonId: lesson.id,
+            tab: "lecture"
+          });
+        }
+      });
+
+      // Search glossary
+      (lesson.glossary || []).forEach((g) => {
+        const hay = `${g.term} ${g.vi} ${g.definition}`;
+        if (q && hay.toLowerCase().includes(q)) {
+          hits.push({
+            cat: `${course.code} · Glossary`,
+            title: `${g.term} ("${g.vi}")`,
+            snippet: g.definition.slice(0, 140),
+            courseId: course.id,
+            lessonId: lesson.id,
+            tab: "glossary"
+          });
+        }
+      });
+
+      // Search formulas
+      (lesson.formulas || []).forEach((f) => {
+        const hay = `${f.title} ${f.intuition || ""}`;
+        if (q && hay.toLowerCase().includes(q)) {
+          hits.push({
+            cat: `${course.code} · Formula`,
+            title: f.title,
+            snippet: (f.intuition || "").slice(0, 140),
+            courseId: course.id,
+            lessonId: lesson.id,
+            tab: "math"
+          });
+        }
+      });
+
+      // Search quizzes
+      (lesson.quizzes || []).forEach((qz) => {
+        const hay = `${qz.question} ${qz.topic || ""}`;
+        if (q && hay.toLowerCase().includes(q)) {
+          hits.push({
+            cat: `${course.code} · Quiz Q${qz.number}`,
+            title: qz.question.slice(0, 110),
+            snippet: qz.topic || "",
+            courseId: course.id,
+            lessonId: lesson.id,
+            tab: "quiz"
+          });
+        }
+      });
+    });
+
+    const top = hits.slice(0, 16);
+    if (top.length === 0) {
+      resultsEl.innerHTML = `<p style="color:var(--muted);">No matching results for "${escapeHtml(query)}".</p>`;
+      return;
+    }
+
+    resultsEl.innerHTML = top
+      .map(
+        (h, i) => `
+      <button type="button" class="search-hit" data-hit-idx="${i}">
+        <div class="search-hit-cat">${escapeHtml(h.cat)}</div>
+        <div class="search-hit-title">${escapeHtml(h.title)}</div>
+        <div class="search-hit-snippet">${escapeHtml(h.snippet)}…</div>
+      </button>
+    `
+      )
+      .join("");
+
+    resultsEl.querySelectorAll(".search-hit").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const h = top[Number(btn.getAttribute("data-hit-idx"))];
+        state.view = "lesson";
+        state.courseId = h.courseId;
+        state.lessonId = h.lessonId;
+        state.tab = h.tab;
+        document.getElementById("searchDialog")?.close();
+        renderAll();
+      });
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Floating Selection Highlight & Note Toolbar
+  // --------------------------------------------------------------------------
+  function initSelectionToolbar() {
+    const toolbar = document.getElementById("hlToolbar");
+    if (!toolbar) return;
+
+    document.addEventListener("mouseup", () => {
+      setTimeout(() => {
+        const sel = window.getSelection();
+        const text = sel ? sel.toString().trim() : "";
+        const anchorNode = sel?.anchorNode;
+        const inLesson = anchorNode && document.getElementById("lessonView")?.contains(anchorNode);
+
+        if (!text || text.length < 3 || !inLesson) {
+          toolbar.style.display = "none";
+          return;
+        }
+        state.selectedText = text.slice(0, 380);
+        const range = sel.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        toolbar.style.display = "flex";
+        const top = Math.max(10, rect.top - 46);
+        const left = Math.min(window.innerWidth - 260, Math.max(10, rect.left));
+        toolbar.style.top = `${top}px`;
+        toolbar.style.left = `${left}px`;
+      }, 15);
+    });
+
+    toolbar.querySelectorAll("[data-hl-color]").forEach((dot) => {
+      dot.addEventListener("click", () => {
+        saveHighlightNote(dot.getAttribute("data-hl-color"), "");
+        toolbar.style.display = "none";
+        window.getSelection()?.removeAllRanges();
+      });
+    });
+
+    document.getElementById("btnHlSpeak")?.addEventListener("click", () => {
+      speakEn(state.selectedText);
+      toolbar.style.display = "none";
+    });
+
+    document.getElementById("btnHlNote")?.addEventListener("click", () => {
+      toolbar.style.display = "none";
+      const dlg = document.getElementById("noteDialog");
+      document.getElementById("noteQuotePreview").textContent = `"${state.selectedText}"`;
+      document.getElementById("noteTextInput").value = "";
+      dlg.showModal();
+      document.getElementById("noteTextInput").focus();
+    });
+
+    document.getElementById("btnCancelNote")?.addEventListener("click", () => {
+      document.getElementById("noteDialog")?.close();
+    });
+
+    document.getElementById("noteForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const noteText = document.getElementById("noteTextInput").value.trim();
+      const color = document.querySelector('input[name="noteColor"]:checked')?.value || "yellow";
+      saveHighlightNote(color, noteText);
+      document.getElementById("noteDialog")?.close();
+      window.getSelection()?.removeAllRanges();
+    });
+  }
+
+  function saveHighlightNote(color, noteText) {
+    if (!state.selectedText) return;
+    const lesson = getCurrentLesson();
+    state.notes.unshift({
+      id: "n-" + Date.now(),
+      courseId: state.courseId,
+      lessonId: state.lessonId,
+      lessonTitle: lesson ? lesson.title : "AIO 2026",
+      tab: state.tab,
+      quote: state.selectedText,
+      note: noteText,
+      color,
+      createdAt: new Date().toLocaleString()
+    });
+    saveJSON(STORAGE_KEYS.notes, state.notes);
+    updateNotesBadge();
+    showToast(noteText ? "Saved highlight + note!" : "Saved highlight to Notes!");
+  }
+
+  // --------------------------------------------------------------------------
+  // Keyboard fallback for tablist (for browsers without native focusgroup)
+  // --------------------------------------------------------------------------
+  function initSidebarTabs() {
+    const sidebar = document.getElementById("sidebarNav");
+    if (!sidebar) return;
+    const tabs = Array.from(sidebar.querySelectorAll("[role='tab']"));
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        state.tab = tab.getAttribute("data-tab");
+        updateSidebarSelection();
+        renderLessonTabContent(getCurrentLesson());
+        syncURL();
+      });
+
+      tab.addEventListener("keydown", (e) => {
+        const idx = tabs.indexOf(tab);
+        let nextIdx = null;
+        if (e.key === "ArrowDown" || e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+        else if (e.key === "ArrowUp" || e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") nextIdx = 0;
+        else if (e.key === "End") nextIdx = tabs.length - 1;
+        if (nextIdx !== null) {
+          e.preventDefault();
+          tabs[nextIdx].focus();
+          tabs[nextIdx].click();
+        }
+      });
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Master Render
+  // --------------------------------------------------------------------------
+  function renderAll() {
     renderCourseTabs();
-    renderLessonPills();
-    renderLessonContent();
+    renderLessonTabs();
+    updateNotesBadge();
+
+    const lessonView = document.getElementById("lessonView");
+    const glossaryView = document.getElementById("allGlossaryView");
+    const notesView = document.getElementById("myNotesView");
+
+    lessonView.hidden = state.view !== "lesson";
+    glossaryView.hidden = state.view !== "glossary";
+    notesView.hidden = state.view !== "notes";
+
+    if (state.view === "lesson") {
+      const course = getCourse();
+      const lesson = getCurrentLesson();
+      if (lesson) {
+        renderHero(lesson, course);
+        updateSidebarSelection();
+        renderLessonTabContent(lesson);
+      }
+    } else if (state.view === "glossary") {
+      renderAllGlossaryView();
+    } else if (state.view === "notes") {
+      renderMyNotesView();
+    }
+
+    syncURL();
   }
 
-  // Initial Run
-  updateView();
-});
+  // --------------------------------------------------------------------------
+  // Bootstrap
+  // --------------------------------------------------------------------------
+  document.addEventListener("DOMContentLoaded", () => {
+    applyStoredScheme();
+    initFromURL();
+    initSidebarTabs();
+    initSelectionToolbar();
+
+    // Native dialogs + mandatory light-dismiss fallback
+    ["roadmapDialog", "searchDialog", "noteDialog"].forEach((id) => {
+      attachDialogLightDismissFallback(document.getElementById(id));
+    });
+
+    document.getElementById("btnThemeToggle")?.addEventListener("click", toggleColorScheme);
+    document.getElementById("btnOpenRoadmap")?.addEventListener("click", openRoadmapDialog);
+
+    document.getElementById("btnNavAllGlossary")?.addEventListener("click", () => {
+      state.view = "glossary";
+      renderAll();
+    });
+
+    document.getElementById("btnNavNotes")?.addEventListener("click", () => {
+      state.view = "notes";
+      renderAll();
+    });
+
+    const openSearch = () => {
+      const dlg = document.getElementById("searchDialog");
+      const inp = document.getElementById("globalSearchInput");
+      dlg.showModal();
+      inp.value = "";
+      runGlobalSearch("");
+      inp.focus();
+    };
+    document.getElementById("btnOpenSearch")?.addEventListener("click", openSearch);
+    document.getElementById("globalSearchInput")?.addEventListener("input", (e) => {
+      runGlobalSearch(e.target.value);
+    });
+
+    // Global shortcut Ctrl+K / Cmd+K
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        openSearch();
+      }
+    });
+
+    // English TTS voices
+    if ("speechSynthesis" in window) {
+      loadEnglishVoices();
+      window.speechSynthesis.onvoiceschanged = loadEnglishVoices;
+    }
+    document.getElementById("voiceSelect")?.addEventListener("change", (e) => {
+      state.selectedVoiceURI = e.target.value;
+    });
+
+    renderAll();
+  });
+})();

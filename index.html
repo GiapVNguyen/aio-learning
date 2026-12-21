@@ -1,152 +1,206 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AIO 2026 · AI Knowledge Hub</title>
-  
-  <!-- Google Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  
-  <!-- KaTeX for crisp Math rendering -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem("aio-color-scheme") ?? "light dark";
+    } catch (_) {}
+  </script>
+  <title>AIO 2026 · Interactive Study Hub</title>
 
-  <!-- Highlight.js for Syntax Highlighting -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/python.min.js"></script>
+  <!-- KaTeX for crisp LaTeX math rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
 
-  <link rel="stylesheet" href="style.css">
+  <!-- Highlight.js for Python / PyTorch syntax highlighting -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/styles/github-dark.min.css" crossorigin="anonymous" />
+  <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/highlight.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/languages/python.min.js" crossorigin="anonymous"></script>
+
+  <link rel="stylesheet" href="styles.css" />
 </head>
-<body class="theme-light">
-
-  <!-- TOP HEADER -->
-  <header class="app-header">
-    <div class="header-container">
-      <div class="brand">
-        <span class="brand-logo">⚡</span>
-        <div>
-          <h1 class="brand-title">AIO 2026 <span class="badge">Knowledge Hub</span></h1>
-          <p class="brand-subtitle">Trạm học tập & Tra cứu tương tác AI · Python · ML · DL · CV</p>
-        </div>
-      </div>
-
-      <div class="header-actions">
-        <button id="btn-search-hub" class="btn-nav-search">
-          <span class="icon">🔍</span>
-          <span class="text">Tra cứu nhanh</span>
-          <kbd class="shortcut">Ctrl+K</kbd>
-        </button>
-        <button id="theme-toggle" class="btn-icon" title="Đổi giao diện Sáng/Tối">
-          <span class="theme-icon">🌙</span>
-        </button>
-      </div>
+<body>
+  <!-- Sticky Top Header -->
+  <header class="site-header">
+    <div class="brand">
+      <span class="brand-tag">AIO 2026</span>
+      <span class="brand-title">AI Study Hub</span>
+      <span class="brand-sub">EN + "Thuật ngữ Việt"</span>
     </div>
 
-    <!-- COURSE NAVIGATION TABS -->
-    <nav class="course-nav">
-      <div class="nav-scroll" id="course-tabs-container">
-        <!-- Rendered dynamically via JS -->
-      </div>
-    </nav>
+    <div class="header-controls">
+      <button type="button" class="hdr-btn" id="btnOpenSearch" title="Search across all lessons (Ctrl+K)">
+        <span aria-hidden="true">🔍</span>
+        <span>Search</span>
+        <kbd>Ctrl+K</kbd>
+      </button>
+
+      <label class="sr-only" for="voiceSelect">English pronunciation voice</label>
+      <select id="voiceSelect" class="voice-select" title="English TTS Voice">
+        <option value="">🔊 Voice: Default EN</option>
+      </select>
+
+      <button type="button" class="hdr-btn theme-toggle" id="btnThemeToggle" title="Toggle light / dark color scheme">
+        <span class="theme-opt theme-opt-to-dark">
+          <span aria-hidden="true">🌙</span>
+          <span class="sr-only">Switch to dark theme</span>
+          <span class="theme-label">Dark</span>
+        </span>
+        <span class="theme-opt theme-opt-to-light">
+          <span aria-hidden="true">☀️</span>
+          <span class="sr-only">Switch to light theme</span>
+          <span class="theme-label">Light</span>
+        </span>
+      </button>
+    </div>
   </header>
 
-  <!-- LESSON SELECTION BAR -->
-  <div class="lesson-bar" id="lesson-bar">
-    <div class="lesson-bar-container" id="lesson-pills-container">
-      <!-- Lesson pills rendered dynamically -->
-    </div>
-  </div>
+  <main class="container">
+    <!-- Top Course & Utility Navigation -->
+    <nav class="nav-bar" aria-label="Course and tool navigation">
+      <div class="nav-row-top">
+        <div class="course-tabs" id="courseTabsContainer"></div>
+        <div class="utility-tabs">
+          <button type="button" class="btn-pill util-roadmap" id="btnOpenRoadmap">🗺️ Roadmap</button>
+          <button type="button" class="btn-pill util-glossary" id="btnNavAllGlossary">📖 All Glossary</button>
+          <button type="button" class="btn-pill util-notes" id="btnNavNotes">
+            📝 Notes &amp; Highlights (<span id="notesBadge">0</span>)
+          </button>
+        </div>
+      </div>
 
-  <!-- MAIN APP CONTAINER -->
-  <main class="app-main">
-    <div class="content-wrapper" id="standard-view">
-      
-      <!-- HERO BANNER FOR LESSON -->
-      <section class="lesson-hero" id="lesson-hero">
-        <!-- Rendered dynamically -->
+      <div class="lesson-tabs-scroller" id="lessonTabsContainer" aria-label="Lessons in selected module"></div>
+    </nav>
+
+    <!-- Primary Lesson View -->
+    <div id="lessonView">
+      <section class="hero-banner" id="heroBanner" aria-live="polite">
+        <div class="hero-top-row">
+          <span class="hero-badge" id="heroBadge">MODULE 5</span>
+          <span class="hero-date" id="heroDate"></span>
+          <div class="hero-sources" id="heroSources"></div>
+        </div>
+        <h1 class="hero-heading">
+          <span id="heroTitleEn"></span>
+          <span class="sub-title" id="heroTitleVi"></span>
+        </h1>
+        <p id="heroSummary"></p>
+        <div class="hero-stats" id="heroStats"></div>
       </section>
 
-      <!-- TWO-COLUMN WORKSPACE -->
-      <div class="workspace-grid">
-        
-        <!-- LEFT SIDEBAR: CATEGORY NAVIGATION -->
-        <aside class="category-sidebar">
-          <div class="sidebar-header">
-            <h3>Danh mục học tập</h3>
-          </div>
-          <nav class="category-menu" id="category-menu">
-            <button class="cat-btn active" data-tab="theory">
-              <span class="cat-icon">📘</span>
-              <span class="cat-name">Lý thuyết cốt lõi</span>
-            </button>
-            <button class="cat-btn" data-tab="math">
-              <span class="cat-icon">📐</span>
-              <span class="cat-name">Toán & Trực giác</span>
-            </button>
-            <button class="cat-btn" data-tab="code">
-              <span class="cat-icon">💻</span>
-              <span class="cat-name">Code Template</span>
-            </button>
-            <button class="cat-btn" data-tab="quiz">
-              <span class="cat-icon">🎯</span>
-              <span class="cat-name">Mini Quiz Ôn tập</span>
-              <span class="quiz-badge" id="quiz-count">0</span>
-            </button>
-            <button class="cat-btn" data-tab="flashcards">
-              <span class="cat-icon">📇</span>
-              <span class="cat-name">Flashcards Thuật ngữ</span>
-            </button>
-            <button class="cat-btn" data-tab="tips">
-              <span class="cat-icon">💡</span>
-              <span class="cat-name">Mẹo & Phỏng vấn</span>
-            </button>
-          </nav>
+      <div class="main-grid">
+        <aside class="sidebar-nav" role="tablist" focusgroup="tablist nomemory" aria-label="Lesson sections" id="sidebarNav">
+          <button type="button" role="tab" id="tab-lecture" class="tab-btn" data-tab="lecture" aria-selected="true" focusgroupstart>
+            <span aria-hidden="true">📘</span>
+            <span>Core Lecture</span>
+          </button>
+          <button type="button" role="tab" id="tab-math" class="tab-btn" data-tab="math" aria-selected="false">
+            <span aria-hidden="true">📐</span>
+            <span>Math &amp; Formulas</span>
+          </button>
+          <button type="button" role="tab" id="tab-glossary" class="tab-btn" data-tab="glossary" aria-selected="false">
+            <span aria-hidden="true">🗂️</span>
+            <span>Glossary &amp; Flashcards</span>
+          </button>
+          <button type="button" role="tab" id="tab-code" class="tab-btn" data-tab="code" aria-selected="false">
+            <span aria-hidden="true">💻</span>
+            <span>Code &amp; PyTorch</span>
+          </button>
+          <button type="button" role="tab" id="tab-deepqa" class="tab-btn" data-tab="deepqa" aria-selected="false">
+            <span aria-hidden="true">🧠</span>
+            <span>Study with AI &amp; Q&amp;A</span>
+          </button>
+          <button type="button" role="tab" id="tab-quiz" class="tab-btn" data-tab="quiz" aria-selected="false">
+            <span aria-hidden="true">📝</span>
+            <span>Quiz Practice</span>
+          </button>
         </aside>
 
-        <!-- RIGHT CONTENT DISPLAY -->
-        <article class="content-panel" id="content-panel">
-          <!-- Main Tab Content Rendered Dynamically -->
-        </article>
-
+        <section class="content-panel-host" id="lessonContentPanel" role="tabpanel" aria-labelledby="tab-lecture" tabindex="0">
+          <!-- Rendered dynamically -->
+        </section>
       </div>
     </div>
 
-    <!-- SEARCH HUB VIEW (Alternative View) -->
-    <div class="search-hub-view hidden" id="search-hub-view">
-      <div class="search-hub-header">
-        <h2>📚 Trung tâm Tra cứu Toàn diện</h2>
-        <p>Tìm kiếm công thức, hàm, thuật ngữ và mã nguồn trên toàn bộ chương trình AIO 2026</p>
-        <div class="search-input-wrapper">
-          <span class="search-icon">🔍</span>
-          <input type="text" id="global-search-input" placeholder="Nhập từ khóa (vd: Softmax, List, CNN, MSE, Gradient, Stride...)" autofocus>
-          <button id="clear-search-btn" class="clear-btn">&times;</button>
-        </div>
-        <div class="search-tags" id="search-tags-container">
-          <span class="tag-pill active" data-tag="all">Tất cả</span>
-          <span class="tag-pill" data-tag="python">#Python</span>
-          <span class="tag-pill" data-tag="ml">#MachineLearning</span>
-          <span class="tag-pill" data-tag="cv">#ComputerVision</span>
-          <span class="tag-pill" data-tag="math">#ToánHọc</span>
-        </div>
-      </div>
+    <!-- Cross-lesson All Glossary View -->
+    <section id="allGlossaryView" hidden></section>
 
-      <div class="search-results-grid" id="search-results-container">
-        <!-- Rendered dynamically -->
-      </div>
-    </div>
+    <!-- Personal Notes & Highlights View -->
+    <section id="myNotesView" hidden></section>
   </main>
 
-  <footer class="app-footer">
-    <p>AIO 2026 Learning Hub · Bản quyền thuộc về Bạn · Thiết kế phục vụ học tập và tra cứu hiệu năng cao 🚀</p>
-  </footer>
+  <!-- Floating Highlight & Audio Toolbar (just like tieng-duc) -->
+  <div id="hlToolbar" role="toolbar" aria-label="Text selection actions">
+    <button type="button" class="hl-dot hl-yellow" data-hl-color="yellow" title="Highlight Yellow" aria-label="Highlight Yellow"></button>
+    <button type="button" class="hl-dot hl-green" data-hl-color="green" title="Highlight Green" aria-label="Highlight Green"></button>
+    <button type="button" class="hl-dot hl-pink" data-hl-color="pink" title="Highlight Pink" aria-label="Highlight Pink"></button>
+    <button type="button" class="hl-action-btn" id="btnHlSpeak">🔊 Listen</button>
+    <button type="button" class="hl-action-btn" id="btnHlNote">📝 Note</button>
+  </div>
 
-  <!-- Scripts -->
-  <script src="data.js"></script>
-  <script src="app.js"></script>
+  <!-- Native Modal Dialog: Course Roadmap -->
+  <dialog id="roadmapDialog" class="app-dialog" closedby="any" aria-labelledby="roadmapDialogTitle">
+    <div class="dialog-header">
+      <h2 id="roadmapDialogTitle">🗺️ AIO 2026 Full Course Roadmap</h2>
+      <form method="dialog">
+        <button type="submit" class="dialog-close" aria-label="Close roadmap dialog">✕</button>
+      </form>
+    </div>
+    <div class="dialog-body" id="roadmapDialogBody"></div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Global Search (Ctrl+K) -->
+  <dialog id="searchDialog" class="app-dialog" closedby="any" aria-labelledby="searchDialogTitle">
+    <div class="dialog-header">
+      <h2 id="searchDialogTitle">🔍 Search AIO 2026 Knowledge Base</h2>
+      <form method="dialog">
+        <button type="submit" class="dialog-close" aria-label="Close search dialog">✕</button>
+      </form>
+    </div>
+    <div class="dialog-body">
+      <label class="sr-only" for="globalSearchInput">Search lessons, formulas, glossary terms, and quizzes</label>
+      <input type="search" id="globalSearchInput" class="search-input" placeholder="Type a keyword: convolution, stride, padding, receptive field, PyTorch..." autocomplete="off" />
+      <div id="searchResults" class="search-results"></div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Add Personal Note -->
+  <dialog id="noteDialog" class="app-dialog app-dialog-sm" closedby="any" aria-labelledby="noteDialogTitle">
+    <div class="dialog-header">
+      <h2 id="noteDialogTitle">📝 Save Highlight &amp; Study Note</h2>
+      <form method="dialog">
+        <button type="submit" class="dialog-close" aria-label="Close note dialog">✕</button>
+      </form>
+    </div>
+    <form id="noteForm" class="dialog-body">
+      <p class="note-quote-preview" id="noteQuotePreview"></p>
+      <label for="noteTextInput" class="form-label">Your note (English or Vietnamese):</label>
+      <textarea id="noteTextInput" class="note-textarea" rows="4" placeholder="Write key intuition, formula reminder, or exam tip..."></textarea>
+      <div class="note-color-row">
+        <span>Highlight color:</span>
+        <label class="radio-chip"><input type="radio" name="noteColor" value="yellow" checked /> Yellow</label>
+        <label class="radio-chip"><input type="radio" name="noteColor" value="green" /> Green</label>
+        <label class="radio-chip"><input type="radio" name="noteColor" value="pink" /> Pink</label>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn-secondary" id="btnCancelNote">Cancel</button>
+        <button type="submit" class="btn-primary">Save Note</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Toast Notification -->
+  <div id="toastBox" role="status" aria-live="polite"></div>
+
+  <!-- Course Roadmap + Modular Lesson Data Files -->
+  <script src="data/roadmap.js"></script>
+  <script src="data/module5-mlp-to-cnn.js"></script>
+  <!-- App Engine -->
+  <script defer src="app.js"></script>
 </body>
 </html>
