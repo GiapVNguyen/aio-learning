@@ -964,6 +964,73 @@ details.qa-item[open] summary::after {
   border-top: 1px solid var(--border);
 }
 
+.code-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.code-user-note {
+  border-top: 1px dashed var(--border);
+  background: var(--surface);
+}
+
+.code-user-note summary {
+  padding: 10px 14px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.code-user-note summary::-webkit-details-marker { display: none; }
+
+.code-user-note summary:hover {
+  background: var(--primary-soft);
+}
+
+.code-note-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+  border: 1px solid var(--ok-bd);
+}
+
+.code-note-badge.muted {
+  background: var(--surface-2);
+  color: var(--muted);
+  border-color: var(--border);
+}
+
+.code-user-note-body {
+  padding: 0 14px 14px;
+}
+
+.code-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.code-note-meta {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
 /* ============================================================================
    Quiz Engine
    ============================================================================ */

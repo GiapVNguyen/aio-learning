@@ -8,6 +8,7 @@
   const STORAGE_KEYS = {
     theme: "aio-color-scheme",
     notes: "aio-study-notes-v1",
+    codeNotes: "aio-code-notes-v1",
     knownTerms: "aio-known-terms-v1",
     quizAnswers: "aio-quiz-answers-v1",
     quizBest: "aio-quiz-best-v1"
@@ -21,9 +22,11 @@
     fcIndex: 0,
     fcFlipped: false,
     fcOnlyUnknown: false,
+    showCodeComments: true,
     quizFilter: "all", // "all" | "official" | "extra" | "wrong"
     selectedText: "",
     notes: loadJSON(STORAGE_KEYS.notes, []),
+    codeNotes: loadJSON(STORAGE_KEYS.codeNotes, {}),
     knownTerms: new Set(loadJSON(STORAGE_KEYS.knownTerms, [])),
     quizAnswers: loadJSON(STORAGE_KEYS.quizAnswers, {}),
     quizBest: loadJSON(STORAGE_KEYS.quizBest, {}),
@@ -273,7 +276,8 @@
   // --------------------------------------------------------------------------
   function updateNotesBadge() {
     const el = document.getElementById("notesBadge");
-    if (el) el.textContent = String(state.notes.length);
+    const codeNoteCount = Object.values(state.codeNotes || {}).filter((v) => v && v.text && v.text.trim()).length;
+    if (el) el.textContent = String(state.notes.length + codeNoteCount);
   }
 
   function renderCourseTabs() {
@@ -749,42 +753,160 @@
   }
 
   // --------------------------------------------------------------------------
-  // Tab 4: Code & PyTorch
+  // Tab 4: Code & PyTorch (Inline # Comments Toggle + Personal Code Notes)
   // --------------------------------------------------------------------------
+  function stripPythonComments(code) {
+    return String(code || "")
+      .split("\n")
+      .map((line) => {
+        if (/^\s*#/.test(line)) return null; // drop full-line comment
+        let inSingle = false;
+        let inDouble = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === "\\" && (inSingle || inDouble)) {
+            i++;
+            continue;
+          }
+          if (ch === "'" && !inDouble) inSingle = !inSingle;
+          else if (ch === '"' && !inSingle) inDouble = !inDouble;
+          else if (ch === "#" && !inSingle && !inDouble) {
+            return line.slice(0, i).replace(/\s+$/, "");
+          }
+        }
+        return line;
+      })
+      .filter((l) => l !== null)
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
   function renderCodeTab(panel, lesson) {
     const cardsHtml = (lesson.codeExamples || [])
-      .map(
-        (ex, idx) => `
+      .map((ex, idx) => {
+        const noteKey = `${lesson.id}::code::${idx}`;
+        const savedNoteObj = state.codeNotes[noteKey];
+        const savedNote = savedNoteObj?.text || "";
+        const displayedCode = state.showCodeComments ? ex.code : stripPythonComments(ex.code);
+        return `
       <article class="code-card">
         <div class="code-header">
           <span>💻 ${escapeHtml(ex.title)}</span>
-          <button type="button" class="btn-sm copy-code-btn" data-code-idx="${idx}" style="background:#21262d;color:#f0f6fc;border-color:#30363d;">📋 Copy</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn-sm copy-code-btn" data-code-idx="${idx}" style="background:#21262d;color:#f0f6fc;border-color:#30363d;">📋 Copy</button>
+          </div>
         </div>
-        <pre><code class="language-${escapeHtml(ex.lang || "python")}">${escapeHtml(ex.code)}</code></pre>
+        <pre><code class="language-${escapeHtml(ex.lang || "python")}">${escapeHtml(displayedCode)}</code></pre>
         ${ex.explanation ? `<div class="code-note">${formatBilingualHtml(ex.explanation)}</div>` : ""}
+        <details class="code-user-note" ${savedNote ? "open" : ""}>
+          <summary>
+            <span>📝 My Personal Note for this Code</span>
+            ${savedNote ? `<span class="code-note-badge">Saved</span>` : `<span class="code-note-badge muted">Click to add</span>`}
+          </summary>
+          <div class="code-user-note-body">
+            <label class="sr-only" for="codeNoteInput-${idx}">Personal note for ${escapeHtml(ex.title)}</label>
+            <textarea
+              id="codeNoteInput-${idx}"
+              class="note-textarea code-note-textarea"
+              rows="3"
+              data-note-key="${escapeHtml(noteKey)}"
+              data-code-title="${escapeHtml(ex.title)}"
+              placeholder="Write your own notes, Colab tweaks, tensor shape reminders, or debugging tips... (Ctrl+Enter to save)"
+            >${escapeHtml(savedNote)}</textarea>
+            <div class="code-note-actions">
+              <span class="code-note-meta">${savedNoteObj?.updatedAt ? `Last saved: ${escapeHtml(savedNoteObj.updatedAt)}` : "Saved locally in your browser (included in Export JSON)"}</span>
+              <div style="display:flex;gap:6px;">
+                ${savedNote ? `<button type="button" class="btn-sm clear-code-note-btn" data-note-key="${escapeHtml(noteKey)}">🗑️ Clear</button>` : ""}
+                <button type="button" class="btn-primary save-code-note-btn" data-idx="${idx}" style="padding:5px 12px;font-size:0.8rem;">💾 Save Note</button>
+              </div>
+            </div>
+          </div>
+        </details>
       </article>
-    `
-      )
+    `;
+      })
       .join("");
 
     panel.innerHTML = `
       <section class="section-card">
-        <h2>💻 PyTorch Implementation &amp; Architecture Patterns</h2>
-        <p>Verified runnable PyTorch snippets corresponding to the lecture slides, reading guide, and quiz experiments.</p>
+        <div class="code-toolbar">
+          <div>
+            <h2 style="margin-bottom:4px;">💻 PyTorch Implementation &amp; Architecture Patterns</h2>
+            <p style="margin:0;color:var(--muted);font-size:0.9rem;">Every line includes inline <code>#</code> comments. You can hide comments for clean copying or attach your own study notes below each snippet.</p>
+          </div>
+          <button type="button" class="btn-secondary" id="btnToggleCodeComments">
+            ${state.showCodeComments ? "💬 Line # Comments: ON" : "💬 Line # Comments: OFF"}
+          </button>
+        </div>
         ${cardsHtml}
       </section>
     `;
 
+    document.getElementById("btnToggleCodeComments")?.addEventListener("click", () => {
+      state.showCodeComments = !state.showCodeComments;
+      renderLessonTabContent(lesson);
+    });
+
     panel.querySelectorAll(".copy-code-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const idx = Number(btn.getAttribute("data-code-idx"));
-        const code = lesson.codeExamples[idx]?.code || "";
+        const raw = lesson.codeExamples[idx]?.code || "";
+        const code = state.showCodeComments ? raw : stripPythonComments(raw);
         try {
           await navigator.clipboard.writeText(code);
-          showToast("Copied code to clipboard!");
+          showToast(state.showCodeComments ? "Copied code (with # comments)!" : "Copied clean code (without comments)!");
         } catch (_) {
           showToast("Select and copy manually (clipboard unavailable).");
         }
+      });
+    });
+
+    const saveCodeNoteByIdx = (idx) => {
+      const textarea = document.getElementById(`codeNoteInput-${idx}`);
+      if (!textarea) return;
+      const key = textarea.getAttribute("data-note-key");
+      const codeTitle = textarea.getAttribute("data-code-title");
+      const text = textarea.value.trim();
+      if (text) {
+        state.codeNotes[key] = {
+          courseId: state.courseId,
+          lessonId: lesson.id,
+          lessonTitle: lesson.title,
+          codeTitle,
+          text,
+          updatedAt: new Date().toLocaleString()
+        };
+      } else {
+        delete state.codeNotes[key];
+      }
+      saveJSON(STORAGE_KEYS.codeNotes, state.codeNotes);
+      updateNotesBadge();
+      renderLessonTabContent(lesson);
+      showToast(text ? "Saved your personal code note!" : "Cleared code note.");
+    };
+
+    panel.querySelectorAll(".save-code-note-btn").forEach((btn) => {
+      btn.addEventListener("click", () => saveCodeNoteByIdx(Number(btn.getAttribute("data-idx"))));
+    });
+
+    panel.querySelectorAll(".code-note-textarea").forEach((ta, idx) => {
+      ta.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          e.preventDefault();
+          saveCodeNoteByIdx(idx);
+        }
+      });
+    });
+
+    panel.querySelectorAll(".clear-code-note-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-note-key");
+        delete state.codeNotes[key];
+        saveJSON(STORAGE_KEYS.codeNotes, state.codeNotes);
+        updateNotesBadge();
+        renderLessonTabContent(lesson);
+        showToast("Cleared code note.");
       });
     });
   }
@@ -1013,6 +1135,9 @@
 
   function renderMyNotesView() {
     const view = document.getElementById("myNotesView");
+    const codeNoteEntries = Object.entries(state.codeNotes || {}).filter(([, v]) => v && v.text && v.text.trim());
+    const totalCount = state.notes.length + codeNoteEntries.length;
+
     const cards = state.notes
       .map(
         (n) => `
@@ -1031,12 +1156,29 @@
       )
       .join("");
 
+    const codeCards = codeNoteEntries
+      .map(
+        ([key, cn]) => `
+      <article class="note-card">
+        <div class="quiz-meta">
+          <span class="quiz-num">💻 ${escapeHtml(cn.lessonTitle || "Code Note")} — ${escapeHtml(cn.codeTitle || "")} · ${escapeHtml(cn.updatedAt || "")}</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-sm jump-note-btn" data-cid="${escapeHtml(cn.courseId)}" data-lid="${escapeHtml(cn.lessonId)}" data-tab="code">↗ Open Code</button>
+            <button type="button" class="btn-sm del-codenote-btn" data-ckey="${escapeHtml(key)}">🗑️ Delete</button>
+          </div>
+        </div>
+        <p style="margin:0;white-space:pre-wrap;">${escapeHtml(cn.text)}</p>
+      </article>
+    `
+      )
+      .join("");
+
     view.innerHTML = `
       <section class="section-card">
         <div class="fc-toolbar">
           <div>
-            <h2 style="margin-bottom:4px;">📝 Personal Notes &amp; Highlights (${state.notes.length})</h2>
-            <p style="margin:0;color:var(--muted);font-size:0.88rem;">Select any text while reading a lesson to highlight in 3 colors, listen aloud, or attach a study note.</p>
+            <h2 style="margin-bottom:4px;">📝 Personal Notes &amp; Highlights (${totalCount})</h2>
+            <p style="margin:0;color:var(--muted);font-size:0.88rem;">Includes both text highlights and your personal PyTorch code notes.</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn-secondary" id="btnExportNotes">⬇️ Export JSON</button>
@@ -1046,7 +1188,9 @@
             </label>
           </div>
         </div>
-        ${cards || `<p style="color:var(--muted);">No highlights saved yet. Try selecting a sentence in <strong>Core Lecture</strong>!</p>`}
+        ${codeCards ? `<h3>💻 Personal Code Notes (${codeNoteEntries.length})</h3>${codeCards}` : ""}
+        <h3>🖍️ Reading Highlights &amp; Notes (${state.notes.length})</h3>
+        ${cards || `<p style="color:var(--muted);">No reading highlights saved yet. Select any sentence in <strong>Core Lecture</strong> to highlight it!</p>`}
       </section>
     `;
 
@@ -1071,15 +1215,27 @@
       });
     });
 
+    view.querySelectorAll(".del-codenote-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-ckey");
+        delete state.codeNotes[key];
+        saveJSON(STORAGE_KEYS.codeNotes, state.codeNotes);
+        updateNotesBadge();
+        renderMyNotesView();
+        showToast("Deleted code note.");
+      });
+    });
+
     document.getElementById("btnExportNotes")?.addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(state.notes, null, 2)], { type: "application/json" });
+      const payload = { version: 2, notes: state.notes, codeNotes: state.codeNotes };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = "aio-2026-study-notes.json";
       a.click();
       URL.revokeObjectURL(url);
-      showToast("Exported study notes JSON.");
+      showToast("Exported study & code notes JSON.");
     });
 
     document.getElementById("inputImportNotes")?.addEventListener("change", (e) => {
@@ -1089,12 +1245,21 @@
       reader.onload = () => {
         try {
           const imported = JSON.parse(String(reader.result));
-          if (!Array.isArray(imported)) throw new Error("Invalid format");
-          state.notes = imported;
+          if (Array.isArray(imported)) {
+            state.notes = imported;
+          } else if (imported && typeof imported === "object") {
+            if (Array.isArray(imported.notes)) state.notes = imported.notes;
+            if (imported.codeNotes && typeof imported.codeNotes === "object") {
+              state.codeNotes = imported.codeNotes;
+            }
+          } else {
+            throw new Error("Invalid format");
+          }
           saveJSON(STORAGE_KEYS.notes, state.notes);
+          saveJSON(STORAGE_KEYS.codeNotes, state.codeNotes);
           updateNotesBadge();
           renderMyNotesView();
-          showToast(`Imported ${imported.length} notes.`);
+          showToast("Imported study & code notes!");
         } catch (_) {
           showToast("Invalid JSON file.");
         }

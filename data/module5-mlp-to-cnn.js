@@ -433,153 +433,159 @@ window.AIO_REGISTER_LESSON("module5", {
     {
       title: "1. Verifying 2D Convolution & Asymmetric Stride in PyTorch (Reading v2)",
       lang: "python",
-      code: `import torch
-import torch.nn as nn
+      code: `import torch                                              # Core PyTorch tensor ("ten-xơ") library
+import torch.nn as nn                                       # Neural network layers & modules ("mô-đun mạng nơ-ron")
 
-# 1) Manual 3x3 input & 2x2 kernel verification (no bias)
-input_img = torch.tensor([[[[1., 2., 3.],
-                            [4., 5., 6.],
-                            [7., 8., 9.]]]])  # shape: (N=1, C=1, H=3, W=3)
+# --- Part 1: Manual 3x3 input & 2x2 kernel verification (no bias) ---
+input_img = torch.tensor([[[[1., 2., 3.],                   # Row 0 of 3x3 grayscale image
+                            [4., 5., 6.],                   # Row 1 of 3x3 grayscale image
+                            [7., 8., 9.]]]])                # Row 2 -> 4D shape: (N=1, C=1, H=3, W=3)
 
-conv = nn.Conv2d(in_channels=1, out_channels=1, kernel_size=2, bias=False)
-conv.weight.data = torch.tensor([[[[1., 0.],
-                                   [0., 1.]]]])
-out = conv(input_img)
-print("Manual Conv Output:\\n", out)
-# Expected: [[[[ 6.,  8.],
-#              [12., 14.]]]]
+conv = nn.Conv2d(                                           # Create a 2D Convolutional layer ("lớp tích chập 2D")
+    in_channels=1,                                          # Input depth C_in = 1 (grayscale)
+    out_channels=1,                                         # Number of kernels C_out = 1 (outputs 1 feature map)
+    kernel_size=2,                                          # Spatial filter size 2x2 ("kích thước nhân lọc")
+    bias=False                                              # Disable bias term b to match hand calculation
+)
+conv.weight.data = torch.tensor([[[[1., 0.],                # Manually overwrite kernel row 0 (shape: 1,1,2,2)
+                                   [0., 1.]]]])             # Manually overwrite kernel row 1 (diagonal detector)
+out = conv(input_img)                                       # Forward pass ("lan truyền thuận"): slide kernel over input
+print("Manual Conv Output:\\n", out)                        # Prints [[[[ 6.,  8.], [12., 14.]]]] (e.g., 1*1 + 5*1 = 6)
 
-# 2) Asymmetric stride=(S_H=1, S_W=2) on a 6x6 image
-x = torch.randn(1, 1, 6, 6)
-conv_asym = nn.Conv2d(in_channels=1, out_channels=1, kernel_size=3, stride=(1, 2))
-print("Asymmetric Stride Output Shape:", conv_asym(x).shape)
-# H_out = (6-3)/1 + 1 = 4, W_out = floor((6-3)/2) + 1 = 2 -> torch.Size([1, 1, 4, 2])`,
+# --- Part 2: Asymmetric stride=(S_H=1, S_W=2) on a 6x6 image ---
+x = torch.randn(1, 1, 6, 6)                                 # Random normal tensor ("ten-xơ ngẫu nhiên") of shape (1,1,6,6)
+conv_asym = nn.Conv2d(                                      # Conv2d with different vertical & horizontal strides
+    in_channels=1,                                          # 1 input channel
+    out_channels=1,                                         # 1 output feature map
+    kernel_size=3,                                          # 3x3 sliding window
+    stride=(1, 2)                                           # Jump 1 row down (S_H=1), 2 cols right (S_W=2)
+)
+print("Asymmetric Stride Output Shape:", conv_asym(x).shape)# H_out=(6-3)/1+1=4, W_out=floor((6-3)/2)+1=2 -> [1, 1, 4, 2]`,
       explanation:
         'PyTorch uses NCHW tensor layout (`Batch, Channels, Height, Width`). Notice that `nn.Conv2d` automatically sets each kernel\'s depth equal to `in_channels`.'
     },
     {
       title: "2. Multi-Channel RGB Convolution Stack + ReLU (Slides 36–38)",
       lang: "python",
-      code: `import torch
-import torch.nn as nn
+      code: `import torch                                              # Core PyTorch library
+import torch.nn as nn                                       # Neural network building blocks
 
-# Input RGB batch: 1 image, 3 channels, 32x32
-x = torch.randn(1, 3, 32, 32)
+x = torch.randn(1, 3, 32, 32)                               # 1 RGB color image: (Batch=1, C=3, H=32, W=32)
 
-feature_stack = nn.Sequential(
-    nn.Conv2d(in_channels=3, out_channels=4, kernel_size=5),  # -> (1, 4, 28, 28)
-    nn.ReLU(),
-    nn.Conv2d(in_channels=4, out_channels=5, kernel_size=7),  # -> (1, 5, 22, 22)
-    nn.ReLU(),
-    nn.Conv2d(in_channels=5, out_channels=6, kernel_size=5),  # -> (1, 6, 18, 18)
-    nn.ReLU()
+feature_stack = nn.Sequential(                              # Chain layers sequentially ("xếp chồng tuần tự")
+    nn.Conv2d(in_channels=3, out_channels=4, kernel_size=5),# 4 kernels of shape (3,5,5) -> output (1, 4, 28, 28)
+    nn.ReLU(),                                              # Non-linear activation ("hàm kích hoạt phi tuyến"): max(0, x)
+    nn.Conv2d(in_channels=4, out_channels=5, kernel_size=7),# 5 kernels of shape (4,7,7) -> output (1, 5, 22, 22)
+    nn.ReLU(),                                              # Zero out negative activations after Conv 2
+    nn.Conv2d(in_channels=5, out_channels=6, kernel_size=5),# 6 kernels of shape (5,5,5) -> output (1, 6, 18, 18)
+    nn.ReLU()                                               # Final non-linearity in this 3-layer feature stack
 )
 
-y = feature_stack(x)
-print("Stacked Conv Output Shape:", y.shape)  # torch.Size([1, 6, 18, 18])`,
+y = feature_stack(x)                                        # Pass RGB batch through all 3 Conv+ReLU blocks
+print("Stacked Conv Output Shape:", y.shape)                # Prints torch.Size([1, 6, 18, 18])`,
       explanation:
         'Each `nn.Conv2d` must match the previous layer\'s `out_channels`. Always pair convolution with a non-linear activation (`nn.ReLU()`) so stacked layers learn hierarchical non-linear features ("đặc trưng phi tuyến phân cấp").'
     },
     {
       title: "3. Max Pooling, Average Pooling & Flatten (Slides 53–55 & Reading)",
       lang: "python",
-      code: `import torch
-import torch.nn as nn
+      code: `import torch                                              # Core PyTorch library
+import torch.nn as nn                                       # Pooling & Flatten layers
 
-# Example 4x4 feature map from Quiz Q5
-z = torch.tensor([[[[1., 3., 2., 0.],
-                    [4., 2., 1., 5.],
-                    [0., 1., 3., 2.],
-                    [2., 4., 2., 1.]]]])
+z = torch.tensor([[[[1., 3., 2., 0.],                       # Row 0 of Quiz Q5 4x4 feature map
+                    [4., 2., 1., 5.],                       # Row 1 (top-left 2x2 is [1,3;4,2], top-right [2,0;1,5])
+                    [0., 1., 3., 2.],                       # Row 2
+                    [2., 4., 2., 1.]]]])                    # Row 3 -> 4D shape: (N=1, C=1, H=4, W=4)
 
-max_pool = nn.MaxPool2d(kernel_size=2, stride=2)
-avg_pool = nn.AvgPool2d(kernel_size=2, stride=2)
-flatten  = nn.Flatten()
+max_pool = nn.MaxPool2d(kernel_size=2, stride=2)            # Max Pooling ("gộp cực đại"): keeps strongest value per 2x2 block
+avg_pool = nn.AvgPool2d(kernel_size=2, stride=2)            # Average Pooling ("gộp trung bình"): averages each 2x2 block
+flatten  = nn.Flatten()                                     # Flatten ("duỗi phẳng"): reshapes (N, C, H, W) -> (N, C*H*W)
 
-z_max = max_pool(z)
-z_avg = avg_pool(z)
-print("MaxPool2d:\\n", z_max)  # [[4., 5.], [4., 3.]]
-print("AvgPool2d:\\n", z_avg)  # [[2.5, 2.0], [1.75, 2.0]]
-print("Flattened shape:", flatten(z_max).shape)  # torch.Size([1, 4])`,
+z_max = max_pool(z)                                         # Downsamples 4x4 -> 2x2 using local max (0 learnable params)
+z_avg = avg_pool(z)                                         # Downsamples 4x4 -> 2x2 using local mean (0 learnable params)
+print("MaxPool2d:\\n", z_max)                               # Expected: [[4., 5.], [4., 3.]]
+print("AvgPool2d:\\n", z_avg)                               # Expected: [[2.5, 2.0], [1.75, 2.0]]
+print("Flattened shape:", flatten(z_max).shape)             # Batch dim kept -> torch.Size([1, 4])`,
       explanation:
         'Neither `nn.MaxPool2d` nor `nn.AvgPool2d` has learnable weights. `nn.Flatten()` keeps the batch dimension intact (dim 0) and flattens `(C, H, W)` into `C * H * W`.'
     },
     {
       title: "4. CIFAR-10 Baseline CNN from Quiz Q7 (4,585,546 Params + He Init)",
       lang: "python",
-      code: `import torch
-import torch.nn as nn
+      code: `import torch                                              # Core PyTorch library
+import torch.nn as nn                                       # Base Module & layer classes
 
-class CIFAR10BaselineCNN(nn.Module):
-    def __init__(self, num_classes=10):
-        super().__init__()
-        # Feature Extraction ("trích xuất đặc trưng")
-        self.features = nn.Sequential(
-            nn.Conv2d(3, 32, kernel_size=3, stride=1, padding=1),   # (32, 32, 32)
-            nn.ReLU(),
-            nn.Conv2d(32, 64, kernel_size=3, stride=1, padding=1),  # (64, 32, 32)
-            nn.ReLU(),
-            nn.MaxPool2d(kernel_size=2, stride=2),                  # (64, 16, 16)
+class CIFAR10BaselineCNN(nn.Module):                        # Custom CNN subclassing nn.Module ("lớp mô hình cơ sở")
+    def __init__(self, num_classes=10):                     # Constructor; CIFAR-10 has 10 object classes
+        super().__init__()                                  # Initialize parent nn.Module internals (mandatory in PyTorch)
 
-            nn.Conv2d(64, 128, kernel_size=3, stride=1, padding=1), # (128, 16, 16)
-            nn.ReLU(),
-            nn.Conv2d(128, 256, kernel_size=3, stride=1, padding=1),# (256, 16, 16)
-            nn.ReLU(),
-            nn.MaxPool2d(kernel_size=2, stride=2),                  # (256, 8, 8)
+        # --- Stage 1: Feature Extraction ("trích xuất đặc trưng") ---
+        self.features = nn.Sequential(                      # Convolutional backbone ("xương sống tích chập")
+            nn.Conv2d(3, 32, kernel_size=3, stride=1, padding=1),   # 3->32 ch, padding=1 keeps 32x32 (896 params)
+            nn.ReLU(),                                              # Non-linearity after Conv 1
+            nn.Conv2d(32, 64, kernel_size=3, stride=1, padding=1),  # 32->64 ch, keeps 32x32 (18,496 params)
+            nn.ReLU(),                                              # Non-linearity after Conv 2
+            nn.MaxPool2d(kernel_size=2, stride=2),                  # Halves spatial size: (64, 32, 32) -> (64, 16, 16)
+
+            nn.Conv2d(64, 128, kernel_size=3, stride=1, padding=1), # 64->128 ch, keeps 16x16 (73,856 params)
+            nn.ReLU(),                                              # Non-linearity after Conv 3
+            nn.Conv2d(128, 256, kernel_size=3, stride=1, padding=1),# 128->256 ch, keeps 16x16 (295,168 params)
+            nn.ReLU(),                                              # Non-linearity after Conv 4
+            nn.MaxPool2d(kernel_size=2, stride=2),                  # Halves spatial size: (256, 16, 16) -> (256, 8, 8)
         )
-        # Classification Head ("phần phân loại")
-        self.classifier = nn.Sequential(
-            nn.Flatten(),                     # 256 * 8 * 8 = 16,384
-            nn.Linear(256 * 8 * 8, 256),      # 4,194,560 params
-            nn.ReLU(),
-            nn.Linear(256, num_classes)       # 2,570 params (use CrossEntropyLoss on logits)
+
+        # --- Stage 2: Classification Head ("phần phân loại") ---
+        self.classifier = nn.Sequential(                    # Fully Connected head ("đầu phân loại kết nối đầy đủ")
+            nn.Flatten(),                                   # Reshapes (N, 256, 8, 8) -> (N, 16384)
+            nn.Linear(256 * 8 * 8, 256),                    # Dense layer: 16384 -> 256 (4,194,560 params = ~91.5% of model!)
+            nn.ReLU(),                                      # Hidden layer non-linearity
+            nn.Linear(256, num_classes)                     # Output raw logits ("điểm tuyến tính") for 10 classes (2,570 params)
         )
-        self._init_weights()
+        self._init_weights()                                # Apply Kaiming He weight initialization before training
 
-    def _init_weights(self):
-        for m in self.modules():
-            if isinstance(m, (nn.Conv2d, nn.Linear)):
-                nn.init.kaiming_uniform_(m.weight, nonlinearity="relu")
-                if m.bias is not None:
-                    nn.init.zeros_(m.bias)
+    def _init_weights(self):                                # Helper method to initialize all Conv & Linear layers
+        for m in self.modules():                            # Iterate over every submodule in the network
+            if isinstance(m, (nn.Conv2d, nn.Linear)):       # Target layers with learnable weight matrices
+                nn.init.kaiming_uniform_(m.weight, nonlinearity="relu") # He init: Var(W)=2/fan_in for ReLU stability
+                if m.bias is not None:                      # If the layer includes a bias vector
+                    nn.init.zeros_(m.bias)                  # Initialize all biases to 0.0
 
-    def forward(self, x):
-        return self.classifier(self.features(x))
+    def forward(self, x):                                   # Defines forward data flow when calling model(x)
+        x = self.features(x)                                # Extract 3D spatial feature maps: (N, 256, 8, 8)
+        return self.classifier(x)                           # Flatten & classify into (N, 10) class logits
 
-model = CIFAR10BaselineCNN()
-total_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-print(f"Total trainable parameters: {total_params:,}")  # 4,585,546`,
+model = CIFAR10BaselineCNN()                                # Instantiate the baseline CNN
+total_params = sum(p.numel() for p in model.parameters() if p.requires_grad) # Count all trainable weights & biases
+print(f"Total trainable parameters: {total_params:,}")      # Prints exactly 4,585,546 (matches Quiz Q7 Option C!)`,
       explanation:
         'Matches Quiz Q7 down to the exact parameter count (`4,585,546`). Note that in PyTorch, `nn.CrossEntropyLoss()` already applies `LogSoftmax` internally, so the final layer outputs raw logits.'
     },
     {
       title: "5. Replacing nn.Linear with 1×1 Convolution (Slides 73–76)",
       lang: "python",
-      code: `import torch
-import torch.nn as nn
+      code: `import torch                                              # Core PyTorch library
+import torch.nn as nn                                       # Conv2d & Linear modules
 
-# Compare FC head vs Fully Convolutional head on a (1, 64, 7, 7) feature volume
-feat = torch.randn(1, 64, 7, 7)
+feat = torch.randn(1, 64, 7, 7)                             # Simulated last feature volume: (N=1, C=64, H=7, W=7)
 
-# Traditional FC Head
-fc_head = nn.Sequential(
-    nn.Flatten(),
-    nn.Linear(64 * 7 * 7, 128),
-    nn.ReLU(),
-    nn.Linear(128, 10)
+# --- Option A: Traditional Fully Connected Head ---
+fc_head = nn.Sequential(                                    # Standard classifier requiring fixed 7x7 input size
+    nn.Flatten(),                                           # Flatten (1, 64, 7, 7) -> (1, 3136)
+    nn.Linear(64 * 7 * 7, 128),                             # Dense projection 3136 -> 128 (401,536 params)
+    nn.ReLU(),                                              # Non-linearity
+    nn.Linear(128, 10)                                      # Final class scores 128 -> 10 (1,290 params)
 )
 
-# Equivalent Fully Convolutional Head (7x7 Conv + 1x1 Conv)
-conv_head = nn.Sequential(
-    nn.Conv2d(64, 128, kernel_size=7),  # (1, 128, 1, 1) — same weights as Linear(3136, 128)!
-    nn.ReLU(),
-    nn.Conv2d(128, 10, kernel_size=1),  # (1, 10, 1, 1)  — same weights as Linear(128, 10)!
-    nn.Flatten()                        # (1, 10)
+# --- Option B: Equivalent Fully Convolutional Head ("đầu tích chập hoàn toàn") ---
+conv_head = nn.Sequential(                                  # Mathematically identical, works on ANY input H,W >= 7!
+    nn.Conv2d(64, 128, kernel_size=7),                      # 7x7 kernel covers full 7x7 grid -> (1, 128, 1, 1) (401,536 params)
+    nn.ReLU(),                                              # Non-linearity
+    nn.Conv2d(128, 10, kernel_size=1),                      # 1x1 Conv mixes 128 channels -> 10 logits (1, 10, 1, 1) (1,290 params)
+    nn.Flatten()                                            # Squeeze (1, 10, 1, 1) -> (1, 10) for loss calculation
 )
 
-print("FC Head params:  ", sum(p.numel() for p in fc_head.parameters()))
-print("Conv Head params:", sum(p.numel() for p in conv_head.parameters()))
-# Both have IDENTICAL parameter counts: 402,826!`,
+print("FC Head params:  ", sum(p.numel() for p in fc_head.parameters()))   # Prints 402,826
+print("Conv Head params:", sum(p.numel() for p in conv_head.parameters())) # Prints 402,826 (100% identical!)`,
       explanation:
         'Replacing `nn.Linear` with `kernel_size=7` and `kernel_size=1` convolutions preserves the exact parameter count while allowing inference on arbitrary larger spatial inputs (producing a spatial class heatmap!).'
     }
