@@ -9,6 +9,7 @@
     theme: "aio-color-scheme",
     notes: "aio-study-notes-v1",
     codeNotes: "aio-code-notes-v1",
+    customQA: "aio-custom-qa-v1",
     knownTerms: "aio-known-terms-v1",
     quizAnswers: "aio-quiz-answers-v1",
     quizBest: "aio-quiz-best-v1"
@@ -27,6 +28,7 @@
     selectedText: "",
     notes: loadJSON(STORAGE_KEYS.notes, []),
     codeNotes: loadJSON(STORAGE_KEYS.codeNotes, {}),
+    customQA: loadJSON(STORAGE_KEYS.customQA, {}),
     knownTerms: new Set(loadJSON(STORAGE_KEYS.knownTerms, [])),
     quizAnswers: loadJSON(STORAGE_KEYS.quizAnswers, {}),
     quizBest: loadJSON(STORAGE_KEYS.quizBest, {}),
@@ -912,35 +914,189 @@
   }
 
   // --------------------------------------------------------------------------
-  // Tab 5: Study with AI & Pre-class Q&A
+  // Tab 5: Study with AI, Applied Lesson Q&A & Custom User Q&A
   // --------------------------------------------------------------------------
+  function renderQABlock(b, idx) {
+    if (typeof b === "string") return `<p>${formatBilingualHtml(b)}</p>`;
+    if (b.type === "p") return `<p>${formatBilingualHtml(b.text)}</p>`;
+    if (b.type === "h3") return `<h3>${formatBilingualHtml(b.text)}</h3>`;
+    if (b.type === "list") {
+      const tag = b.ordered ? "ol" : "ul";
+      return `<${tag}>${b.items.map((it) => `<li>${formatBilingualHtml(it)}</li>`).join("")}</${tag}>`;
+    }
+    if (b.type === "callout") {
+      return `
+        <div class="callout ${escapeHtml(b.variant || "")}">
+          ${b.title ? `<div class="callout-title">${formatBilingualHtml(b.title)}</div>` : ""}
+          <div>${formatBilingualHtml(b.text)}</div>
+        </div>
+      `;
+    }
+    if (b.type === "formula") {
+      return `
+        <div class="formula-box">
+          ${b.label ? `<div class="formula-label">${escapeHtml(b.label)}</div>` : ""}
+          <div>${b.latex}</div>
+        </div>
+      `;
+    }
+    if (b.type === "code") {
+      return `
+        <div class="code-card" style="margin:10px 0;">
+          ${b.title ? `<div class="code-header"><span>💻 ${escapeHtml(b.title)}</span></div>` : ""}
+          <pre><code class="language-${escapeHtml(b.lang || "python")}">${escapeHtml(b.code)}</code></pre>
+        </div>
+      `;
+    }
+    if (b.type === "pipeline") {
+      const nodes = b.steps
+        .map((st, i) => {
+          const arrow = i < b.steps.length - 1 ? `<span class="pipe-arrow" aria-hidden="true">→</span>` : "";
+          return `
+            <div class="pipe-node ${escapeHtml(st.kind || "fe")}">
+              <div class="pipe-stage">${escapeHtml(st.stage)}</div>
+              <div class="pipe-title">${escapeHtml(st.title)}</div>
+              <div class="pipe-shape">${escapeHtml(st.shape || "")}</div>
+            </div>
+            ${arrow}
+          `;
+        })
+        .join("");
+      return `<div class="pipeline-flow" aria-label="CNN Architecture Flow">${nodes}</div>`;
+    }
+    if (b.type === "table") {
+      return renderResponsiveTable(b, `qa-${idx}`);
+    }
+    return "";
+  }
+
   function renderDeepQATab(panel, lesson) {
     const groups = lesson.qaGroups || [];
-    panel.innerHTML = groups
+    const userQAs = state.customQA[lesson.id] || [];
+
+    const groupsHtml = groups
       .map(
-        (grp) => `
+        (grp, gIdx) => `
       <section class="section-card">
         <h2>${escapeHtml(grp.icon || "🧠")} ${formatBilingualHtml(grp.title)}</h2>
         ${grp.description ? `<p style="color:var(--muted);">${formatBilingualHtml(grp.description)}</p>` : ""}
         ${grp.items
-          .map(
-            (item, i) => `
-          <details class="qa-item">
+          .map((item, i) => {
+            const blocks = item.answerBlocks || item.answer || [];
+            const codeBlockHtml = item.code
+              ? `<div class="code-card" style="margin:0 0 12px;">
+                   <div class="code-header"><span>💻 Code Snippet</span></div>
+                   <pre><code class="language-${escapeHtml(item.lang || "python")}">${escapeHtml(item.code)}</code></pre>
+                 </div>`
+              : "";
+            return `
+          <details class="qa-item" ${item.defaultOpen ? "open" : ""}>
             <summary>
               <span><strong>Q${i + 1}.</strong> ${formatBilingualHtml(item.question)}</span>
             </summary>
             <div class="qa-answer">
               ${item.hint ? `<p style="font-size:0.86rem;color:var(--muted);"><em>Hint: ${formatBilingualHtml(item.hint)}</em></p>` : ""}
-              <div>${item.answer.map((p) => `<p>${formatBilingualHtml(p)}</p>`).join("")}</div>
+              ${codeBlockHtml}
+              <div>${blocks.map((b, bIdx) => renderQABlock(b, `${gIdx}-${i}-${bIdx}`)).join("")}</div>
             </div>
           </details>
-        `
-          )
+        `;
+          })
           .join("")}
       </section>
     `
       )
       .join("");
+
+    const userQAHtml = `
+      <section class="section-card">
+        <div class="fc-toolbar">
+          <div>
+            <h2 style="margin-bottom:4px;">✍️ My Custom Lesson Q&amp;A (${userQAs.length})</h2>
+            <p style="margin:0;color:var(--muted);font-size:0.88rem;">Save your own questions, PyTorch code walkthroughs, or study insights directly into this lesson.</p>
+          </div>
+        </div>
+
+        ${userQAs
+          .map(
+            (uq, idx) => `
+          <details class="qa-item">
+            <summary>
+              <span><strong>My Q${idx + 1}.</strong> ${formatBilingualHtml(uq.question)}</span>
+            </summary>
+            <div class="qa-answer">
+              ${
+                uq.code
+                  ? `<div class="code-card" style="margin:0 0 12px;">
+                       <div class="code-header"><span>💻 Code</span></div>
+                       <pre><code class="language-python">${escapeHtml(uq.code)}</code></pre>
+                     </div>`
+                  : ""
+              }
+              <div style="white-space:pre-wrap;margin-bottom:10px;">${formatBilingualHtml(uq.answer)}</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span style="font-size:0.78rem;color:var(--muted);">Added: ${escapeHtml(uq.createdAt || "")}</span>
+                <button type="button" class="btn-sm del-custom-qa-btn" data-qa-id="${escapeHtml(uq.id)}">🗑️ Delete Q&amp;A</button>
+              </div>
+            </div>
+          </details>
+        `
+          )
+          .join("")}
+
+        <details class="code-user-note" style="border:1px dashed var(--border);border-radius:11px;margin-top:12px;">
+          <summary>
+            <span>➕ Add a New Question &amp; Answer to this Lesson</span>
+            <span class="code-note-badge muted">Saved in browser</span>
+          </summary>
+          <form id="customQAForm" class="code-user-note-body" style="padding-top:10px;">
+            <label for="customQAQuestion" class="form-label">Question:</label>
+            <input type="text" id="customQAQuestion" class="search-input" style="margin-bottom:10px;" placeholder="e.g., Why does Conv2d(32, 64, 7) output (1, 64, 20, 20)?" required />
+
+            <label for="customQACode" class="form-label">Optional Python / PyTorch Code Snippet:</label>
+            <textarea id="customQACode" class="note-textarea" rows="3" style="margin-bottom:10px;font-family:ui-monospace,monospace;font-size:0.84rem;" placeholder="Optional: paste a code block to explain..."></textarea>
+
+            <label for="customQAAnswer" class="form-label">Explanation / Answer (supports $LaTeX$, **bold**, \`code\`):</label>
+            <textarea id="customQAAnswer" class="note-textarea" rows="4" style="margin-bottom:10px;" placeholder="Write or paste the explanation here..." required></textarea>
+
+            <div class="dialog-actions" style="margin-top:4px;">
+              <button type="submit" class="btn-primary">💾 Save Q&amp;A</button>
+            </div>
+          </form>
+        </details>
+      </section>
+    `;
+
+    panel.innerHTML = groupsHtml + userQAHtml;
+
+    document.getElementById("customQAForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = document.getElementById("customQAQuestion").value.trim();
+      const code = document.getElementById("customQACode").value.trim();
+      const ans = document.getElementById("customQAAnswer").value.trim();
+      if (!q || !ans) return;
+      if (!state.customQA[lesson.id]) state.customQA[lesson.id] = [];
+      state.customQA[lesson.id].push({
+        id: "uqa-" + Date.now(),
+        question: q,
+        code,
+        answer: ans,
+        createdAt: new Date().toLocaleString()
+      });
+      saveJSON(STORAGE_KEYS.customQA, state.customQA);
+      renderLessonTabContent(lesson);
+      showToast("Saved custom Q&A to this lesson!");
+    });
+
+    panel.querySelectorAll(".del-custom-qa-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const qid = btn.getAttribute("data-qa-id");
+        state.customQA[lesson.id] = (state.customQA[lesson.id] || []).filter((u) => u.id !== qid);
+        saveJSON(STORAGE_KEYS.customQA, state.customQA);
+        renderLessonTabContent(lesson);
+        showToast("Deleted custom Q&A.");
+      });
+    });
   }
 
   // --------------------------------------------------------------------------
@@ -1227,7 +1383,12 @@
     });
 
     document.getElementById("btnExportNotes")?.addEventListener("click", () => {
-      const payload = { version: 2, notes: state.notes, codeNotes: state.codeNotes };
+      const payload = {
+        version: 3,
+        notes: state.notes,
+        codeNotes: state.codeNotes,
+        customQA: state.customQA
+      };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1235,7 +1396,7 @@
       a.download = "aio-2026-study-notes.json";
       a.click();
       URL.revokeObjectURL(url);
-      showToast("Exported study & code notes JSON.");
+      showToast("Exported study notes, code notes & custom Q&A JSON.");
     });
 
     document.getElementById("inputImportNotes")?.addEventListener("change", (e) => {
@@ -1252,14 +1413,18 @@
             if (imported.codeNotes && typeof imported.codeNotes === "object") {
               state.codeNotes = imported.codeNotes;
             }
+            if (imported.customQA && typeof imported.customQA === "object") {
+              state.customQA = imported.customQA;
+            }
           } else {
             throw new Error("Invalid format");
           }
           saveJSON(STORAGE_KEYS.notes, state.notes);
           saveJSON(STORAGE_KEYS.codeNotes, state.codeNotes);
+          saveJSON(STORAGE_KEYS.customQA, state.customQA);
           updateNotesBadge();
           renderMyNotesView();
-          showToast("Imported study & code notes!");
+          showToast("Imported study notes, code notes & custom Q&A!");
         } catch (_) {
           showToast("Invalid JSON file.");
         }
@@ -1362,6 +1527,23 @@
             tab: "math"
           });
         }
+      });
+
+      // Search Q&A
+      (lesson.qaGroups || []).forEach((grp) => {
+        (grp.items || []).forEach((item) => {
+          const hay = `${item.question} ${item.code || ""} ${(item.answer || []).join(" ")} ${(item.answerBlocks || []).map((b) => b.text || "").join(" ")}`;
+          if (q && hay.toLowerCase().includes(q)) {
+            hits.push({
+              cat: `${course.code} · Q&A`,
+              title: item.question.slice(0, 110),
+              snippet: grp.title || "",
+              courseId: course.id,
+              lessonId: lesson.id,
+              tab: "deepqa"
+            });
+          }
+        });
       });
 
       // Search quizzes

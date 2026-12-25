@@ -592,9 +592,235 @@ print("Conv Head params:", sum(p.numel() for p in conv_head.parameters())) # Pri
   ],
 
   // ==========================================================================
-  // TAB 5: STUDY WITH AI & PRE-CLASS DEEP Q&A
+  // TAB 5: STUDY WITH AI, APPLIED LESSON Q&A & PRE-CLASS DEEP Q&A
   // ==========================================================================
   qaGroups: [
+    {
+      icon: "💡",
+      title: "Lesson Applied Q&A — Code Walkthroughs & Shape Intuition",
+      description:
+        'Practical questions directly tied to lecture code demos and tensor shape ("kích thước ten-xơ") debugging.',
+      items: [
+        {
+          defaultOpen: true,
+          question:
+            'Explain this 5-layer `nn.Sequential` PyTorch CNN snippet step by step: why does `torch.rand(1, 1, 28, 28)` become `torch.Size([1, 256])`?',
+          code: `model = nn.Sequential(
+    nn.Conv2d(in_channels=1, out_channels=32, kernel_size=3),  # (B=1, C=32, 26, 26)
+    nn.ReLU(),                                                 # (B=1, C=32, 26, 26)
+    nn.Conv2d(in_channels=32, out_channels=64, kernel_size=7), # (B=1, C=64, 20, 20)
+    nn.ReLU(),
+    nn.Conv2d(in_channels=64, out_channels=64, kernel_size=7), # (B=1, C=64, 14, 14)
+    nn.ReLU(),
+    nn.Conv2d(in_channels=64, out_channels=64, kernel_size=7), # (B=1, C=64, 8, 8)
+    nn.ReLU(),
+    nn.Conv2d(in_channels=64, out_channels=64, kernel_size=7), # (B=1, C=64, 2, 2)
+    nn.ReLU(),
+    nn.Flatten()
+)
+
+data = torch.rand(1, 1, 28, 28)   # (B, C, H, W)
+print(data.shape)
+
+output = model(data)
+print(output.shape)`,
+          answerBlocks: [
+            {
+              type: "p",
+              text: 'This snippet feeds **one $28 \\times 28$ grayscale image** through 5 convolutional blocks (`Conv2d + ReLU`), then uses **Flatten ("duỗi phẳng")** to turn the final 3D feature volume into a **256-element feature vector**.'
+            },
+            {
+              type: "h3",
+              text: "1) Understanding the PyTorch Tensor Shape `(B, C, H, W)`"
+            },
+            {
+              type: "table",
+              caption: "Meaning of Each Dimension in torch.rand(1, 1, 28, 28)",
+              headers: ["Symbol", "Meaning", "Value in `torch.rand(1, 1, 28, 28)`"],
+              rows: [
+                ["`B` — Batch", 'Batch size ("số ảnh xử lý trong một lượt")', "`1` image"],
+                ["`C` — Channels", 'Input channels ("số kênh màu")', "`1` channel (grayscale image)"],
+                ["`H` — Height", 'Image height ("chiều cao")', "`28` pixels"],
+                ["`W` — Width", 'Image width ("chiều rộng")', "`28` pixels"]
+              ]
+            },
+            {
+              type: "p",
+              text: '`torch.rand(...)` generates random values uniformly in $[0, 1)$ with that exact shape so you can quickly sanity-check tensor shapes ("kiểm tra kích thước luồng dữ liệu") before loading real data.'
+            },
+            {
+              type: "h3",
+              text: "2) How the First Convolutional Layer Works"
+            },
+            {
+              type: "list",
+              items: [
+                '`in_channels=1` — accepts a 1-channel grayscale input.',
+                '`out_channels=32` — applies **32 distinct filters ("32 bộ lọc")**, producing **32 feature maps ("32 bản đồ đặc trưng")**.',
+                '`kernel_size=3` — each filter scans a $3 \\times 3$ local window ("cửa sổ cục bộ").',
+                'Because `stride=1` and `padding=0` are PyTorch defaults, spatial size shrinks by $\\text{Out} = \\text{In} - K + 1 = 28 - 3 + 1 = 26 \\Rightarrow (1, 32, 26, 26)$.'
+              ]
+            },
+            {
+              type: "h3",
+              text: "3) Layer-by-Layer Shape Trace (`Conv 1` → `Conv 5`)"
+            },
+            {
+              type: "table",
+              caption: "Exact Spatial Dimension Evolution Across All 5 Conv Layers (stride=1, padding=0)",
+              headers: ["Layer", "In Ch", "Out Ch", "Kernel", "Height & Width Math", "Output Shape"],
+              rows: [
+                ["Conv 1", "1", "32", "$3 \\times 3$", "$28 - 3 + 1 = 26$", "`(1, 32, 26, 26)`"],
+                ["Conv 2", "32", "64", "$7 \\times 7$", "$26 - 7 + 1 = 20$", "`(1, 64, 20, 20)`"],
+                ["Conv 3", "64", "64", "$7 \\times 7$", "$20 - 7 + 1 = 14$", "`(1, 64, 14, 14)`"],
+                ["Conv 4", "64", "64", "$7 \\times 7$", "$14 - 7 + 1 = 8$", "`(1, 64, 8, 8)`"],
+                ["Conv 5", "64", "64", "$7 \\times 7$", "$8 - 7 + 1 = 2$", "`(1, 64, 2, 2)`"]
+              ]
+            },
+            {
+              type: "p",
+              text: 'In **Conv 2**, each filter has shape $(32, 7, 7)$: it reads across **all 32 input channels simultaneously** and sums them into **1 output feature map**. Having **64 filters** creates **64 output channels** whose weights are learned during training.'
+            },
+            {
+              type: "p",
+              text: 'Each **`nn.ReLU()`** zeroes negative values and keeps positive values ($\\max(0, x)$) element-wise, so tensor shape stays **completely unchanged** through ReLU.'
+            },
+            {
+              type: "p",
+              text: 'Finally, **`nn.Flatten()`** receives `(1, 64, 2, 2)`. Each of the **64 feature maps** holds $2 \\times 2 = 4$ numbers, so Flatten keeps batch size $B = 1$ and packs $64 \\times 4 = 256$ numbers into a 1D vector per image:'
+            },
+            {
+              type: "code",
+              title: "Expected Console Output",
+              lang: "python",
+              code: `torch.Size([1, 1, 28, 28])  # Input tensor shape (B, C, H, W)
+torch.Size([1, 256])        # Output after 5 Conv+ReLU blocks & Flatten (64 * 2 * 2 = 256)`
+            }
+          ]
+        },
+        {
+          question:
+            "Why does an input of shape `(1, 32, 32)` shrink to `(1, 28, 28)` after convolving with `1 kernel (1, 5, 5)` + activation?",
+          answerBlocks: [
+            {
+              type: "p",
+              text: 'With default `stride = 1` and `padding = 0` (**Valid Padding**, "không đệm biên"), the $5 \\times 5$ kernel must stay strictly inside the $32 \\times 32$ boundary. Applying the output size formula gives:'
+            },
+            {
+              type: "formula",
+              label: "Output Size Calculation",
+              latex: String.raw`$$H_{\text{out}} = W_{\text{out}} = \left\lfloor \frac{32 - 5 + 2 \cdot 0}{1} \right\rfloor + 1 = 27 + 1 = 28$$`
+            },
+            {
+              type: "list",
+              items: [
+                '**Border Intuition:** The center of a $5 \\times 5$ kernel cannot sit on the outermost 2 pixels on the left or the outermost 2 pixels on the right, losing $2 + 2 = 4$ pixels per axis ($32 - 4 = 28$).',
+                '**Activation has zero shape effect:** `+activation` (e.g., ReLU) is element-wise ("tác động từng phần tử"), so `(1, 28, 28)` stays `(1, 28, 28)`.',
+                '**Quick Rule of Thumb:** When $S=1, P=0$, a $K \\times K$ kernel always reduces height and width by $K - 1$ (so $3\\times 3$ loses 2, $5\\times 5$ loses 4, $7\\times 7$ loses 6). To preserve $32 \\times 32$, set `padding=2` (`padding="same"`).'
+              ]
+            }
+          ]
+        },
+        {
+          question:
+            "In Conv 2 (`nn.Conv2d(32, 64, kernel_size=7)`), why does each filter use all 32 input channels, and how many trainable parameters does that single layer have?",
+          answerBlocks: [
+            {
+              type: "p",
+              text: 'Standard 2D convolution performs **cross-channel fusion ("kết hợp đa kênh")**: every single filter has depth equal to $C_{\\text{in}} = 32$, letting it combine low-level edges/patterns from all 32 previous feature maps into a richer composite feature (e.g., corners or contours).'
+            },
+            {
+              type: "formula",
+              label: "Conv 2 Parameter Count (with default bias=True)",
+              latex: String.raw`$$\text{Params}_{\text{Conv2}} = C_{\text{out}} \times (C_{\text{in}} \cdot K_H \cdot K_W + 1) = 64 \times (32 \times 7 \times 7 + 1) = 64 \times 1{,}569 = 100{,}416$$`
+            }
+          ]
+        },
+        {
+          question:
+            "In Q1's model, what happens if you append one more `nn.Conv2d(64, 64, kernel_size=7)` right after the `(1, 64, 2, 2)` output?",
+          answerBlocks: [
+            {
+              type: "callout",
+              variant: "warn",
+              title: "PyTorch RuntimeError — Spatial Size Smaller Than Kernel!",
+              text: 'A $7 \\times 7$ kernel **cannot fit** inside a $2 \\times 2$ feature map when `padding=0` (since $2 - 7 + 1 = -4 < 1$). PyTorch immediately raises `RuntimeError: Calculated padded input size per channel: (2 x 2). Kernel size: (7 x 7). Kernel size can\'t be greater than actual input size`.'
+            },
+            {
+              type: "p",
+              text: 'This is why deep modern CNNs (VGG, ResNet) favor small **$3 \\times 3$ kernels** with **`padding=1` ("Same Padding")** plus controlled downsampling (`MaxPool2d` or `stride=2`), allowing dozens or hundreds of layers without premature spatial collapse ("sụp đổ kích thước không gian sớm").'
+            }
+          ]
+        },
+        {
+          question:
+            "Explain the Fashion-MNIST CNN architecture diagram `(1,28,28) → (32,22,22) → (64,16,16) → (128,10,10) → (256,4,4) → Flatten (4096) → 10 nodes`: why do channels increase while height & width shrink?",
+          answerBlocks: [
+            {
+              type: "p",
+              text: 'This diagram illustrates a **CNN taking a grayscale clothing image and predicting which of the 10 Fashion-MNIST categories** it belongs to (T-shirt, trouser, dress, bag, sneaker, etc.). Each tuple is written in **`(C, H, W)`** order (**Channels, Height, Width**); the batch dimension $B$ is omitted because the diagram traces a single image.'
+            },
+            {
+              type: "pipeline",
+              steps: [
+                { kind: "fe", stage: "Input", title: "Grayscale", shape: "(1, 28, 28)" },
+                { kind: "fe", stage: "Conv 1", title: "32 filters", shape: "(32, 22, 22)" },
+                { kind: "fe", stage: "Conv 2", title: "64 filters", shape: "(64, 16, 16)" },
+                { kind: "fe", stage: "Conv 3", title: "128 filters", shape: "(128, 10, 10)" },
+                { kind: "fe", stage: "Conv 4", title: "256 filters", shape: "(256, 4, 4)" },
+                { kind: "cls", stage: "Flatten", title: "1D Vector", shape: "4,096 nodes" },
+                { kind: "cls", stage: "FC Head", title: "Logits", shape: "10 nodes" }
+              ]
+            },
+            {
+              type: "table",
+              caption: "Layer-by-Layer Tensor Dimensions in the Fashion-MNIST CNN",
+              headers: ["Tensor Shape `(C, H, W)`", "Interpretation"],
+              rows: [
+                ["`(1, 28, 28)`", 'Input grayscale image with **1 channel** and resolution $28 \\times 28$ pixels.'],
+                ["`(32, 22, 22)`", '**32 feature maps ("bản đồ đặc trưng")**, each containing $22 \\times 22$ spatial values.'],
+                ["`(64, 16, 16)`", '**64 feature maps**, each containing $16 \\times 16$ spatial values.'],
+                ["`(128, 10, 10)`", '**128 feature maps**, each containing $10 \\times 10$ spatial values.'],
+                ["`(256, 4, 4)`", '**256 feature maps**, each containing $4 \\times 4$ spatial values.']
+              ]
+            },
+            {
+              type: "h3",
+              text: "1) Why Do Channels Increase While Spatial Height & Width Shrink?"
+            },
+            {
+              type: "p",
+              text: 'Each convolutional layer applies more **filters ("bộ lọc")** to extract richer feature maps. For example, the layer outputting `(64, 16, 16)` uses **64 filters**, and in standard 2D convolution each filter combines information across **all 32 channels of the previous layer**.'
+            },
+            {
+              type: "p",
+              text: 'Intuitively, early layers capture simple local cues (edges, strokes), while deeper layers compose them into more complex visual patterns (curves, collars, sleeves, or garment parts). This is a helpful conceptual intuition—the exact filter weights are learned automatically during training ("tự học khi huấn luyện").'
+            },
+            {
+              type: "p",
+              text: 'Meanwhile, height and width drop **$28 \\to 22 \\to 16 \\to 10 \\to 4$**, shrinking by **6 pixels at every step**. That exact $-6$ step matches convolution with **`kernel_size = 7×7`, `stride = 1`, `padding = 0`**, since:'
+            },
+            {
+              type: "formula",
+              label: "Inferred Kernel Size Check (S = 1, P = 0)",
+              latex: String.raw`$$H_{\text{out}} = H_{\text{in}} - K + 1 = H_{\text{in}} - 7 + 1 = H_{\text{in}} - 6$$`
+            },
+            {
+              type: "h3",
+              text: "2) How Does Flatten Produce 4,096 Inputs for the 10-Class Output?"
+            },
+            {
+              type: "p",
+              text: 'The final feature block `(256, 4, 4)` has **256 feature maps**, each containing $4 \\times 4 = 16$ numbers. **Flatten ("duỗi phẳng")** unrolls them into one 1D vector of length $256 \\times 4 \\times 4 = \\mathbf{4{,}096}$ values.'
+            },
+            {
+              type: "p",
+              text: 'The **Fully Connected layer ("lớp kết nối đầy đủ")** then maps those **4,096 features** into **10 class logits ("điểm số tuyến tính")** corresponding to the 10 Fashion-MNIST clothing classes. The class with the highest score is the model\'s prediction; applying **Softmax ("hàm Softmax")** converts those 10 logits into 10 probabilities summing to $1$.'
+            }
+          ]
+        }
+      ]
+    },
     {
       icon: "🤖",
       title: "Study with AI — 5 Deep Conceptual Questions (Slides pp. 69–76)",
