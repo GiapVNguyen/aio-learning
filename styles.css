@@ -362,6 +362,7 @@ body {
   background: rgba(255, 255, 255, 0.24);
 }
 
+.util-pytorch { border-color: #f97316; }
 .util-roadmap { border-color: #60a5fa; }
 .util-glossary { border-color: #f59e0b; }
 .util-notes { border-color: #a78bfa; }
@@ -1457,4 +1458,131 @@ dialog.app-dialog::backdrop {
   overflow-x: auto;
   overflow-y: hidden;
   padding: 4px 0;
+}
+
+/* ============================================================================
+   PyTorch Lab — Sub-tabs & Interactive Fill-in-the-Blank Code Drills
+   ============================================================================ */
+.pt-hero {
+  border-color: #fb923c;
+}
+.pt-hero .hero-badge {
+  background: linear-gradient(135deg, #ea580c, #dc2626);
+}
+
+.pt-subtabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  margin-bottom: 18px;
+  padding-bottom: 4px;
+}
+
+.pt-subtab {
+  position: relative;
+  flex: none;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 800;
+  font-size: 0.9rem;
+  cursor: pointer;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.pt-subtab:hover {
+  border-color: #f97316;
+  background: var(--surface-2);
+}
+.pt-subtab[aria-selected="true"] {
+  background: light-dark(#fff7ed, #2c1408);
+  color: light-dark(#c2410c, #fdba74);
+  border-color: #f97316;
+}
+.pt-subtab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 10px 0 10px;
+  border-block-end: 3px solid #f97316;
+}
+
+.drill-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow);
+}
+.drill-card.is-solved {
+  border-color: var(--ok-bd);
+}
+
+.drill-code {
+  color-scheme: dark;
+  background: #0d1117;
+  color: #e6edf3;
+  border: 1px solid #30363d;
+  border-radius: 11px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.87rem;
+  line-height: 1.95;
+  white-space: pre;
+}
+
+.blank-input {
+  display: inline-block;
+  width: 15ch;
+  min-width: 9ch;
+  max-width: 24ch;
+  padding: 2px 7px;
+  margin: 0 2px;
+  border-radius: 6px;
+  border: 1.5px solid #58a6ff;
+  background: #161b22;
+  color: #f0f6fc;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  font-weight: 700;
+  vertical-align: baseline;
+}
+.blank-input:focus {
+  outline: 2px solid #f97316;
+  outline-offset: 1px;
+}
+.blank-input.ok {
+  border-color: #3fb950;
+  background: #0f2d1a;
+  color: #7ee787;
+}
+.blank-input.bad {
+  border-color: #f85149;
+  background: #3a1216;
+  color: #ffa198;
+}
+
+.drill-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.drill-hint-box {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: light-dark(#fffbeb, #2a1f0a);
+  border-inline-start: 4px solid var(--accent);
+  font-size: 0.86rem;
 }

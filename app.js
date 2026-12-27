@@ -12,14 +12,19 @@
     customQA: "aio-custom-qa-v1",
     knownTerms: "aio-known-terms-v1",
     quizAnswers: "aio-quiz-answers-v1",
-    quizBest: "aio-quiz-best-v1"
+    quizBest: "aio-quiz-best-v1",
+    ptDrillsSolved: "aio-pt-drills-v1",
+    ptQuizAnswers: "aio-pt-quiz-v1"
   };
 
   const state = {
-    view: "lesson", // "lesson" | "glossary" | "notes"
+    view: "lesson", // "lesson" | "glossary" | "pytorch" | "notes"
     courseId: window.AIO_DEFAULT_COURSE || "module5",
     lessonId: window.AIO_DEFAULT_LESSON || "m5-mlp-to-cnn",
     tab: "lecture", // "lecture" | "math" | "glossary" | "code" | "deepqa" | "quiz"
+    ptTab: "drills", // "cheatsheet" | "drills" | "quiz"
+    ptDrillCat: "all",
+    ptQuizFilter: "all",
     fcIndex: 0,
     fcFlipped: false,
     fcOnlyUnknown: false,
@@ -32,6 +37,8 @@
     knownTerms: new Set(loadJSON(STORAGE_KEYS.knownTerms, [])),
     quizAnswers: loadJSON(STORAGE_KEYS.quizAnswers, {}),
     quizBest: loadJSON(STORAGE_KEYS.quizBest, {}),
+    ptDrillsSolved: new Set(loadJSON(STORAGE_KEYS.ptDrillsSolved, [])),
+    ptQuizAnswers: loadJSON(STORAGE_KEYS.ptQuizAnswers, {}),
     voices: [],
     selectedVoiceURI: ""
   };
@@ -246,6 +253,8 @@
       params.set("c", state.courseId);
       params.set("l", state.lessonId);
       params.set("t", state.tab);
+    } else if (state.view === "pytorch") {
+      params.set("pt", state.ptTab);
     }
     const nextHash = "#" + params.toString();
     if (window.location.hash !== nextHash) {
@@ -261,6 +270,7 @@
     const c = params.get("c");
     const l = params.get("l");
     const t = params.get("t");
+    const pt = params.get("pt");
 
     if (c && window.AIO_COURSES[c]) state.courseId = c;
     const course = getCourse();
@@ -268,7 +278,10 @@
     if (t && ["lecture", "math", "glossary", "code", "deepqa", "quiz"].includes(t)) {
       state.tab = t;
     }
-    if (v && ["lesson", "glossary", "notes"].includes(v)) {
+    if (pt && ["cheatsheet", "drills", "quiz"].includes(pt)) {
+      state.ptTab = pt;
+    }
+    if (v && ["lesson", "glossary", "pytorch", "notes"].includes(v)) {
       state.view = v;
     }
   }
@@ -306,6 +319,7 @@
       });
     });
 
+    document.getElementById("btnNavPyTorch")?.classList.toggle("active", state.view === "pytorch");
     document.getElementById("btnNavAllGlossary")?.classList.toggle("active", state.view === "glossary");
     document.getElementById("btnNavNotes")?.classList.toggle("active", state.view === "notes");
   }
@@ -1289,6 +1303,385 @@
     });
   }
 
+  // --------------------------------------------------------------------------
+  // Cross-Lesson View: 🔥 PyTorch Lab (Cheatsheet, Fill-in-the-Blank & Quiz)
+  // --------------------------------------------------------------------------
+  function normalizeBlankInput(val) {
+    return String(val || "").trim().replace(/\s+/g, "");
+  }
+
+  function renderPyTorchLabView() {
+    const view = document.getElementById("pytorchLabView");
+    const lab = window.AIO_PYTORCH_LAB;
+    if (!view || !lab) return;
+
+    const totalDrills = (lab.drills || []).length;
+    const solvedDrills = (lab.drills || []).filter((d) => state.ptDrillsSolved.has(d.id)).length;
+    const totalQuizzes = (lab.quizzes || []).length;
+    const correctQuizzes = (lab.quizzes || []).filter((q) => state.ptQuizAnswers[q.id] === q.answer).length;
+
+    let bodyHtml = "";
+
+    // --- Sub-tab 1: API Cheatsheet & Common Pitfalls ---
+    if (state.ptTab === "cheatsheet") {
+      const tablesHtml = (lab.cheatsheetSections || [])
+        .map(
+          (sec, idx) => `
+        <article class="section-card pt-cheat-card">
+          <h2>${escapeHtml(sec.icon)} ${formatBilingualHtml(sec.title)}</h2>
+          ${renderResponsiveTable(sec, `pt-cs-${idx}`)}
+        </article>
+      `
+        )
+        .join("");
+
+      const pitfallsHtml = (lab.pitfalls || [])
+        .map(
+          (pf) => `
+        <div class="callout warn">
+          <div class="callout-title">⚠️ ${formatBilingualHtml(pf.title)}</div>
+          <div>${formatBilingualHtml(pf.text)}</div>
+        </div>
+      `
+        )
+        .join("");
+
+      bodyHtml = `
+        <section class="section-card">
+          <div class="fc-toolbar">
+            <h2 style="margin:0;">📘 PyTorch API Quick Reference</h2>
+            <input type="search" id="ptCheatFilter" class="search-input" style="max-width:340px;" placeholder="Filter API: Conv2d, kaiming, zero_grad, DataLoader..." />
+          </div>
+          <p style="margin:0;color:var(--muted);font-size:0.9rem;">Covers <strong>Module 4 (9.25 PyTorch Framework)</strong> + <strong>Module 5 (CNN Training)</strong>.</p>
+        </section>
+        <section class="section-card">
+          <h2>🚨 Top Classic PyTorch Pitfalls ("Cạm bẫy kinh điển")</h2>
+          ${pitfallsHtml}
+        </section>
+        ${tablesHtml}
+      `;
+    }
+
+    // --- Sub-tab 2: Fill-in-the-Blank Code Drills ---
+    else if (state.ptTab === "drills") {
+      const cats = ["all", ...Array.from(new Set((lab.drills || []).map((d) => d.category)))];
+      const filteredDrills =
+        state.ptDrillCat === "all"
+          ? lab.drills
+          : lab.drills.filter((d) => d.category === state.ptDrillCat);
+
+      const drillCards = filteredDrills
+        .map((d) => {
+          const solved = state.ptDrillsSolved.has(d.id);
+          const codeHtml = d.lines
+            .map((line) => {
+              const escaped = escapeHtml(line);
+              return escaped.replace(/\{\{(\d+)\}\}/g, (_, idxStr) => {
+                const bIdx = Number(idxStr);
+                const blank = d.blanks[bIdx] || { placeholder: "___", answers: [""] };
+                const widthCh = Math.max(10, Math.min(22, (blank.answers[0]?.length || 8) + 3));
+                const prefill = solved ? escapeHtml(blank.answers[0]) : "";
+                return `<input type="text" class="blank-input ${solved ? "ok" : ""}" style="width:${widthCh}ch;" data-drill-id="${escapeHtml(d.id)}" data-blank-idx="${bIdx}" placeholder="${escapeHtml(blank.placeholder || "___")}" value="${prefill}" autocomplete="off" spellcheck="false" />`;
+              });
+            })
+            .join("\n");
+
+          const hintsHtml = d.blanks
+            .map((b, i) => `<li><strong>Blank #${i + 1}:</strong> ${escapeHtml(b.hint)}</li>`)
+            .join("");
+
+          return `
+        <article class="drill-card ${solved ? "is-solved" : ""}" id="card-${escapeHtml(d.id)}">
+          <div class="quiz-meta">
+            <span class="quiz-num">${escapeHtml(d.title)} ${solved ? "✅ Solved" : ""}</span>
+            <span class="quiz-source official">${escapeHtml(d.category)}</span>
+          </div>
+          <p style="margin-bottom:6px;">${formatBilingualHtml(d.prompt)}</p>
+          <div class="drill-code">${codeHtml}</div>
+          <div class="drill-actions">
+            <button type="button" class="btn-primary check-drill-btn" data-drill-id="${escapeHtml(d.id)}">✅ Check Answer</button>
+            <button type="button" class="btn-sm toggle-hint-btn" data-drill-id="${escapeHtml(d.id)}">💡 Hint</button>
+            <button type="button" class="btn-sm reveal-drill-btn" data-drill-id="${escapeHtml(d.id)}">👁️ Show Answer</button>
+            <button type="button" class="btn-sm reset-drill-btn" data-drill-id="${escapeHtml(d.id)}">🔄 Clear</button>
+          </div>
+          <div class="drill-hint-box" id="hint-${escapeHtml(d.id)}" hidden>
+            <strong>💡 Hints:</strong>
+            <ul style="margin:4px 0 0 18px;">${hintsHtml}</ul>
+          </div>
+          <div class="quiz-explanation" id="exp-${escapeHtml(d.id)}" ${solved ? "" : "hidden"}>
+            <strong>📘 Explanation:</strong> ${formatBilingualHtml(d.explanation)}
+          </div>
+        </article>
+      `;
+        })
+        .join("");
+
+      bodyHtml = `
+        <section class="section-card">
+          <div class="quiz-toolbar" style="margin-bottom:0;">
+            <div>
+              <h2 style="margin-bottom:4px;">✍️ Fill-in-the-Blank PyTorch Code Drills</h2>
+              <p style="margin:0;color:var(--muted);font-size:0.88rem;">Type the missing PyTorch API / argument directly in the dark code box and press <strong>Enter</strong> or <strong>Check Answer</strong>.</p>
+            </div>
+            <div class="quiz-filters">
+              ${cats
+                .map(
+                  (c) =>
+                    `<button type="button" class="btn-sm ${state.ptDrillCat === c ? "active" : ""}" data-drill-cat="${escapeHtml(c)}">${c === "all" ? `All (${totalDrills})` : escapeHtml(c)}</button>`
+                )
+                .join("")}
+              <button type="button" class="btn-sm" id="btnResetAllDrills">🔄 Reset All</button>
+            </div>
+          </div>
+        </section>
+        ${drillCards}
+      `;
+    }
+
+    // --- Sub-tab 3: PyTorch Quiz ---
+    else if (state.ptTab === "quiz") {
+      const allQ = lab.quizzes || [];
+      const filteredQ = allQ.filter((q) => {
+        if (state.ptQuizFilter === "official") return q.source === "official";
+        if (state.ptQuizFilter === "extra") return q.source === "extra";
+        if (state.ptQuizFilter === "wrong") {
+          const ch = state.ptQuizAnswers[q.id];
+          return ch === undefined || ch !== q.answer;
+        }
+        return true;
+      });
+      const letters = ["A", "B", "C", "D"];
+      const qCards = filteredQ
+        .map((q) => {
+          const chosen = state.ptQuizAnswers[q.id];
+          const isAnswered = chosen !== undefined;
+          const isCorrect = isAnswered && chosen === q.answer;
+          const cardState = !isAnswered ? "" : isCorrect ? "answered-correct" : "answered-wrong";
+          const srcBadge =
+            q.source === "official"
+              ? `<span class="quiz-source official">From AIO Quiz</span>`
+              : `<span class="quiz-source extra">AI Extra</span>`;
+          const optsHtml = q.options
+            .map((opt, oIdx) => {
+              let cls = "";
+              if (isAnswered) {
+                if (oIdx === q.answer) cls = "is-correct";
+                else if (oIdx === chosen) cls = "is-wrong";
+              }
+              return `
+                <button type="button" class="quiz-opt pt-quiz-opt ${cls}" data-pqid="${escapeHtml(q.id)}" data-oidx="${oIdx}" ${isAnswered ? "disabled" : ""}>
+                  <span class="opt-letter">${letters[oIdx] || oIdx + 1}</span>
+                  <span>${formatBilingualHtml(opt)}</span>
+                </button>
+              `;
+            })
+            .join("");
+
+          return `
+        <article class="quiz-card ${cardState}">
+          <div class="quiz-meta">
+            <span class="quiz-num">PyTorch Q${q.number} · ${escapeHtml(q.topic || "")}</span>
+            ${srcBadge}
+          </div>
+          <div class="quiz-prompt">${formatBilingualHtml(q.question)}</div>
+          <div class="quiz-options">${optsHtml}</div>
+          ${
+            isAnswered
+              ? `<div class="quiz-explanation">
+                   <strong>${isCorrect ? "✅ Correct!" : `❌ Incorrect — Correct answer is ${letters[q.answer]}.`}</strong>
+                   <div style="margin-top:6px;">${q.explanation.map((line) => `<p style="margin-bottom:6px;">${formatBilingualHtml(line)}</p>`).join("")}</div>
+                 </div>`
+              : ""
+          }
+        </article>
+      `;
+        })
+        .join("");
+
+      bodyHtml = `
+        <section class="section-card">
+          <div class="quiz-toolbar" style="margin-bottom:0;">
+            <div>
+              <h2 style="margin-bottom:4px;">📝 PyTorch Multiple-Choice Quiz</h2>
+              <p style="margin:0;color:var(--muted);font-size:0.88rem;">Score: <strong>${correctQuizzes} / ${totalQuizzes}</strong> (8 official Module 4 PyTorch Quiz Qs + 6 AI Extra)</p>
+            </div>
+            <div class="quiz-filters">
+              <button type="button" class="btn-sm ${state.ptQuizFilter === "all" ? "active" : ""}" data-pqfilter="all">All (${totalQuizzes})</button>
+              <button type="button" class="btn-sm ${state.ptQuizFilter === "official" ? "active" : ""}" data-pqfilter="official">From AIO Quiz</button>
+              <button type="button" class="btn-sm ${state.ptQuizFilter === "extra" ? "active" : ""}" data-pqfilter="extra">AI Extra</button>
+              <button type="button" class="btn-sm ${state.ptQuizFilter === "wrong" ? "active" : ""}" data-pqfilter="wrong">Unanswered / Wrong</button>
+              <button type="button" class="btn-sm" id="btnResetPtQuiz">🔄 Reset Quiz</button>
+            </div>
+          </div>
+        </section>
+        ${qCards || `<div class="section-card"><p>🎉 All PyTorch Quiz questions answered correctly!</p></div>`}
+      `;
+    }
+
+    view.innerHTML = `
+      <section class="hero-banner pt-hero">
+        <div class="hero-top-row">
+          <span class="hero-badge">🔥 PYTORCH LAB · CROSS-MODULE</span>
+          <div class="hero-sources">
+            <span class="source-chip">📄 Module 4 · 9.25 PyTorch Framework</span>
+            <span class="source-chip">📄 Module 5 · CNN &amp; Training</span>
+          </div>
+        </div>
+        <h1 class="hero-heading">
+          <span>${escapeHtml(lab.title)}</span>
+          <span class="sub-title">("${escapeHtml(lab.subtitleVi)}")</span>
+        </h1>
+        <p>${formatBilingualHtml(lab.summary)}</p>
+        <div class="hero-stats">
+          <span class="stat-badge">📘 Cheatsheet Groups: ${(lab.cheatsheetSections || []).length}</span>
+          <span class="stat-badge">✍️ Code Drills Solved: ${solvedDrills} / ${totalDrills}</span>
+          <span class="stat-badge">📝 PyTorch Quiz Score: ${correctQuizzes} / ${totalQuizzes}</span>
+        </div>
+      </section>
+
+      <div class="pt-subtabs" role="tablist" aria-label="PyTorch Lab sections">
+        <button type="button" role="tab" class="pt-subtab" data-pt-tab="cheatsheet" aria-selected="${state.ptTab === "cheatsheet"}">📘 API Cheatsheet &amp; Pitfalls</button>
+        <button type="button" role="tab" class="pt-subtab" data-pt-tab="drills" aria-selected="${state.ptTab === "drills"}">✍️ Fill-in-the-Blank Code Drills (${solvedDrills}/${totalDrills})</button>
+        <button type="button" role="tab" class="pt-subtab" data-pt-tab="quiz" aria-selected="${state.ptTab === "quiz"}">📝 PyTorch Quiz (${correctQuizzes}/${totalQuizzes})</button>
+      </div>
+
+      ${bodyHtml}
+    `;
+
+    enhanceRenderedContent(view);
+
+    // Wire sub-tab switches
+    view.querySelectorAll("[data-pt-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.ptTab = btn.getAttribute("data-pt-tab");
+        renderPyTorchLabView();
+        syncURL();
+      });
+    });
+
+    // Wire cheatsheet filter
+    document.getElementById("ptCheatFilter")?.addEventListener("input", (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      view.querySelectorAll(".pt-cheat-card tbody tr").forEach((tr) => {
+        tr.hidden = q && !tr.textContent.toLowerCase().includes(q);
+      });
+    });
+
+    // Wire drill category filters
+    view.querySelectorAll("[data-drill-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.ptDrillCat = btn.getAttribute("data-drill-cat");
+        renderPyTorchLabView();
+      });
+    });
+
+    // Helper: check a specific drill
+    const checkDrill = (drillId) => {
+      const drill = (lab.drills || []).find((d) => d.id === drillId);
+      if (!drill) return;
+      const inputs = Array.from(view.querySelectorAll(`.blank-input[data-drill-id="${drillId}"]`));
+      let allRight = true;
+      inputs.forEach((inp) => {
+        const bIdx = Number(inp.getAttribute("data-blank-idx"));
+        const accepted = (drill.blanks[bIdx]?.answers || []).map(normalizeBlankInput);
+        const userVal = normalizeBlankInput(inp.value);
+        const ok = accepted.includes(userVal);
+        inp.classList.toggle("ok", ok);
+        inp.classList.toggle("bad", !ok);
+        if (!ok) allRight = false;
+      });
+      const expEl = document.getElementById(`exp-${drillId}`);
+      if (allRight) {
+        state.ptDrillsSolved.add(drillId);
+        saveJSON(STORAGE_KEYS.ptDrillsSolved, Array.from(state.ptDrillsSolved));
+        document.getElementById(`card-${drillId}`)?.classList.add("is-solved");
+        if (expEl) expEl.hidden = false;
+        showToast("🎉 Exact match! Drill solved!");
+        renderPyTorchLabView();
+      } else {
+        showToast("Some blanks need another look (highlighted in red). Try Hint!");
+      }
+    };
+
+    view.querySelectorAll(".check-drill-btn").forEach((btn) => {
+      btn.addEventListener("click", () => checkDrill(btn.getAttribute("data-drill-id")));
+    });
+
+    view.querySelectorAll(".blank-input").forEach((inp) => {
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          checkDrill(inp.getAttribute("data-drill-id"));
+        }
+      });
+    });
+
+    view.querySelectorAll(".toggle-hint-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-drill-id");
+        const box = document.getElementById(`hint-${id}`);
+        if (box) box.hidden = !box.hidden;
+      });
+    });
+
+    view.querySelectorAll(".reveal-drill-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-drill-id");
+        const drill = (lab.drills || []).find((d) => d.id === id);
+        if (!drill) return;
+        view.querySelectorAll(`.blank-input[data-drill-id="${id}"]`).forEach((inp) => {
+          const bIdx = Number(inp.getAttribute("data-blank-idx"));
+          inp.value = drill.blanks[bIdx]?.answers[0] || "";
+          inp.classList.remove("bad");
+          inp.classList.add("ok");
+        });
+        const expEl = document.getElementById(`exp-${id}`);
+        if (expEl) expEl.hidden = false;
+      });
+    });
+
+    view.querySelectorAll(".reset-drill-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-drill-id");
+        state.ptDrillsSolved.delete(id);
+        saveJSON(STORAGE_KEYS.ptDrillsSolved, Array.from(state.ptDrillsSolved));
+        renderPyTorchLabView();
+      });
+    });
+
+    document.getElementById("btnResetAllDrills")?.addEventListener("click", () => {
+      state.ptDrillsSolved.clear();
+      saveJSON(STORAGE_KEYS.ptDrillsSolved, []);
+      renderPyTorchLabView();
+      showToast("Reset all PyTorch fill-in-the-blank drills.");
+    });
+
+    // Wire PyTorch Quiz
+    view.querySelectorAll("[data-pqfilter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.ptQuizFilter = btn.getAttribute("data-pqfilter");
+        renderPyTorchLabView();
+      });
+    });
+
+    view.querySelectorAll(".pt-quiz-opt").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const qid = btn.getAttribute("data-pqid");
+        const oidx = Number(btn.getAttribute("data-oidx"));
+        state.ptQuizAnswers[qid] = oidx;
+        saveJSON(STORAGE_KEYS.ptQuizAnswers, state.ptQuizAnswers);
+        renderPyTorchLabView();
+      });
+    });
+
+    document.getElementById("btnResetPtQuiz")?.addEventListener("click", () => {
+      state.ptQuizAnswers = {};
+      saveJSON(STORAGE_KEYS.ptQuizAnswers, {});
+      renderPyTorchLabView();
+      showToast("Reset PyTorch Quiz.");
+    });
+  }
+
   function renderMyNotesView() {
     const view = document.getElementById("myNotesView");
     const codeNoteEntries = Object.entries(state.codeNotes || {}).filter(([, v]) => v && v.text && v.text.trim());
@@ -1562,6 +1955,35 @@
       });
     });
 
+    // Search PyTorch Lab (cheatsheet, drills, quizzes)
+    if (window.AIO_PYTORCH_LAB && q) {
+      const lab = window.AIO_PYTORCH_LAB;
+      (lab.cheatsheetSections || []).forEach((sec) => {
+        const hay = `${sec.title} ${(sec.rows || []).map((r) => r.join(" ")).join(" ")}`;
+        if (hay.toLowerCase().includes(q)) {
+          hits.push({
+            cat: "🔥 PyTorch Lab · Cheatsheet",
+            title: sec.title,
+            snippet: (sec.caption || "").slice(0, 140),
+            view: "pytorch",
+            ptTab: "cheatsheet"
+          });
+        }
+      });
+      (lab.drills || []).forEach((d) => {
+        const hay = `${d.title} ${d.prompt} ${d.lines.join(" ")} ${d.explanation}`;
+        if (hay.toLowerCase().includes(q)) {
+          hits.push({
+            cat: "🔥 PyTorch Lab · Fill-in-the-Blank",
+            title: d.title,
+            snippet: d.prompt.slice(0, 140),
+            view: "pytorch",
+            ptTab: "drills"
+          });
+        }
+      });
+    }
+
     const top = hits.slice(0, 16);
     if (top.length === 0) {
       resultsEl.innerHTML = `<p style="color:var(--muted);">No matching results for "${escapeHtml(query)}".</p>`;
@@ -1583,10 +2005,15 @@
     resultsEl.querySelectorAll(".search-hit").forEach((btn) => {
       btn.addEventListener("click", () => {
         const h = top[Number(btn.getAttribute("data-hit-idx"))];
-        state.view = "lesson";
-        state.courseId = h.courseId;
-        state.lessonId = h.lessonId;
-        state.tab = h.tab;
+        if (h.view === "pytorch") {
+          state.view = "pytorch";
+          state.ptTab = h.ptTab || "cheatsheet";
+        } else {
+          state.view = "lesson";
+          state.courseId = h.courseId;
+          state.lessonId = h.lessonId;
+          state.tab = h.tab;
+        }
         document.getElementById("searchDialog")?.close();
         renderAll();
       });
@@ -1719,10 +2146,12 @@
 
     const lessonView = document.getElementById("lessonView");
     const glossaryView = document.getElementById("allGlossaryView");
+    const pytorchView = document.getElementById("pytorchLabView");
     const notesView = document.getElementById("myNotesView");
 
     lessonView.hidden = state.view !== "lesson";
     glossaryView.hidden = state.view !== "glossary";
+    if (pytorchView) pytorchView.hidden = state.view !== "pytorch";
     notesView.hidden = state.view !== "notes";
 
     if (state.view === "lesson") {
@@ -1735,6 +2164,8 @@
       }
     } else if (state.view === "glossary") {
       renderAllGlossaryView();
+    } else if (state.view === "pytorch") {
+      renderPyTorchLabView();
     } else if (state.view === "notes") {
       renderMyNotesView();
     }
@@ -1758,6 +2189,11 @@
 
     document.getElementById("btnThemeToggle")?.addEventListener("click", toggleColorScheme);
     document.getElementById("btnOpenRoadmap")?.addEventListener("click", openRoadmapDialog);
+
+    document.getElementById("btnNavPyTorch")?.addEventListener("click", () => {
+      state.view = "pytorch";
+      renderAll();
+    });
 
     document.getElementById("btnNavAllGlossary")?.addEventListener("click", () => {
       state.view = "glossary";
