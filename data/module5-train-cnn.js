@@ -433,7 +433,55 @@ window.AIO_REGISTER_LESSON("module5", {
   // ==========================================================================
   codeExamples: [
     {
-      title: "1. CIFAR-10 Per-Channel Z-Score Normalization & Anti-Leakage Split (Quiz Q2 & Q10)",
+      title: "1. Slide 13 — Fashion-MNIST Baseline Setup (DataLoader, Conv+Sigmoid+MaxPool, Glorot Init, Loss & Adam)",
+      lang: "python",
+      code: `import torch.nn as nn                                           # Neural network layers & loss functions
+import torch.nn.init as init                                    # Weight initialization helpers ("khởi tạo trọng số")
+from torch.optim import Adam                                    # Adaptive Moment Estimation optimizer ("bộ tối ưu Adam")
+from torch.utils.data import DataLoader                         # Mini-batch loader ("bộ nạp dữ liệu theo lô")
+from torchvision import transforms                              # Image preprocessing utilities
+from torchvision.transforms import Compose                      # Chains multiple image transforms sequentially
+from torchvision.datasets import FashionMNIST                   # Built-in Fashion-MNIST dataset (28x28 grayscale, 10 classes)
+
+# --- 1) Data loading & normalization to [0, 1] ---
+transform = Compose([transforms.ToTensor()])                    # Scales pixels [0, 255] -> [0.0, 1.0] & converts to (C, H, W)
+train_set = FashionMNIST(                                       # Download & load 60,000 training images
+    root="data",                                                # Local folder to cache dataset files
+    train=True,                                                 # Select training split (60,000 samples)
+    download=True,                                              # Download automatically if not already in 'data'
+    transform=transform                                         # Apply ToTensor() to every loaded image
+)
+trainloader = DataLoader(                                       # Wrap dataset into an iterable mini-batch generator
+    train_set,                                                  # Dataset object to draw samples from
+    batch_size=256,                                             # Each batch has shape (B=256, C=1, H=28, W=28)
+    shuffle=True,                                               # Randomize sample order every epoch to break correlation
+    num_workers=4                                               # Use 4 CPU worker processes to preload batches in parallel
+)
+
+# --- 2) Convolutional Block: Conv2d (3x3, same) + Sigmoid + MaxPool2d (2x2) ---
+block = nn.Sequential(                                          # Stack layers in exact forward order
+    nn.Conv2d(1, 64, 3,                                         # in_channels=1 (grayscale), out_channels=64 filters, kernel=3x3
+              stride=1,                                         # Slide 1 pixel at a time
+              padding="same"),                                  # Zero-padding P=1 keeps spatial size at 28x28
+    nn.Sigmoid(),                                               # Sigmoid activation ("hàm kích hoạt Sigmoid"): maps to (0, 1)
+    nn.MaxPool2d(2, 2)                                          # 2x2 Max Pooling (stride=2) halves 28x28 -> (64, 14, 14)
+)
+
+# --- 3) Glorot / Xavier Uniform Initialization ("khởi tạo Glorot đều") ---
+for m in block:                                                 # Loop over each layer inside the Sequential block
+    if isinstance(m, nn.Conv2d):                                # Apply initialization only to Conv2d layers
+        init.xavier_uniform_(m.weight)                          # PyTorch name for Glorot uniform: U[-sqrt(6/(n_in+n_out)), +...]
+        if m.bias is not None:                                  # Check if Conv2d has a learnable bias vector
+            init.zeros_(m.bias)                                 # Initialize all 64 biases cleanly to 0.0
+
+# --- 4) Loss function & Adam optimizer ---
+criterion = nn.CrossEntropyLoss()                               # Multi-class classification loss (includes LogSoftmax internally!)
+optimizer = Adam(block.parameters(), lr=1e-3)                   # Adam optimizer with learning rate 0.001 (use model.parameters() in full CNN)`,
+      explanation:
+        'Matches **Slide 13** line-by-line! Notice three important PyTorch details: (1) `transforms.ToTensor()` both divides by `255` (`[0, 1]`) and transposes to `(C, H, W)`; (2) `init.xavier_uniform_` is PyTorch\'s name for **Glorot uniform**; (3) `nn.CrossEntropyLoss()` takes raw **logits** directly (no `nn.Softmax` layer needed at the end during training).'
+    },
+    {
+      title: "2. CIFAR-10 Per-Channel Z-Score Normalization & Anti-Leakage Split (Quiz Q2 & Q10)",
       lang: "python",
       code: `import torch                                                    # Core PyTorch library
 from torch.utils.data import DataLoader, random_split           # Dataset batching & train/val splitting
@@ -462,7 +510,7 @@ test_loader  = DataLoader(test_set,  batch_size=256, shuffle=False)             
         'Using `CIFAR10_MEAN` and `CIFAR10_STD` from the training split across train, val, and test prevents **data leakage ("rò rỉ dữ liệu")** while keeping all inputs zero-centered.'
     },
     {
-      title: "2. Conv2d(bias=False) + BatchNorm2d + ReLU & Parameter Verification (Quiz Q4)",
+      title: "3. Conv2d(bias=False) + BatchNorm2d + ReLU & Parameter Verification (Quiz Q4)",
       lang: "python",
       code: `import torch                                                    # Core PyTorch library
 import torch.nn as nn                                           # Neural network layers
@@ -490,7 +538,7 @@ print("BN Buffers (non-trainable):", [n for n, _ in conv_bn_block[1].named_buffe
         'Notice that `running_mean` and `running_var` are registered as **buffers** (updated during forward passes, never by the optimizer), so only $\\gamma$ and $\\beta$ ($2C = 128$) count as trainable parameters.'
     },
     {
-      title: "3. Explicit Kaiming He vs. Glorot (Xavier) Weight Initialization (Reading p. 15)",
+      title: "4. Explicit Kaiming He vs. Glorot (Xavier) Weight Initialization (Reading p. 15)",
       lang: "python",
       code: `import torch                                                    # Core PyTorch library
 import torch.nn as nn                                           # Layer types
@@ -516,7 +564,7 @@ print(f"Empirical weight std: {sample_conv.weight.std():.4f}")  # Close to theor
         'Calling `init.kaiming_normal_(m.weight, nonlinearity="relu")` explicitly overrides PyTorch\'s legacy `a=sqrt(5)` default and preserves activation variance across deep ReLU stacks.'
     },
     {
-      title: "4. Residual Block (`ResBlock`) with Stride-2 Projection Shortcut & SiLU (Reading p. 18)",
+      title: "5. Residual Block (`ResBlock`) with Stride-2 Projection Shortcut & SiLU (Reading p. 18)",
       lang: "python",
       code: `import torch                                                    # Core PyTorch library
 import torch.nn as nn                                           # Neural network building blocks
@@ -554,7 +602,7 @@ print("ResBlock output shape:", block(x).shape)                 # Prints torch.S
         'Because `self.body` applies `MaxPool2d(2, 2)` and changes channels `3 → 64`, `self.shortcut` uses `stride=2` convolution so both branches have identical shape `(4, 64, 16, 16)` for element-wise addition.'
     },
     {
-      title: "5. Training Loop with Adam, ReduceLROnPlateau & model.eval() (Quiz Q9–Q10)",
+      title: "6. Training Loop with Adam, ReduceLROnPlateau & model.eval() (Quiz Q9–Q10)",
       lang: "python",
       code: `import torch                                                    # Core PyTorch library
 import torch.nn as nn                                           # Loss functions
