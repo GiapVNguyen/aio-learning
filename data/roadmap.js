@@ -104,6 +104,17 @@ window.AIO_COURSES = {
       { id: "m5-vit", date: "06.11", title: "Vision Transformer (ViT)", status: "planned" }
     ],
     lessons: {}
+  },
+  deepdive: {
+    id: "deepdive",
+    code: "⚡ Deep Dives",
+    name: "Deep Dives · Core Algorithms & Visual Intuition",
+    subtitle: "Standalone cross-module deep dives with interactive visualizations (Optimizers, Regularization, LR Schedules...)",
+    accent: "#059669",
+    roadmap: [
+      { id: "dd-optimizers", date: "Core", title: "Optimizers: SGD, Momentum, AdaGrad, RMSProp, Adam & AdamW", status: "ready" }
+    ],
+    lessons: {}
   }
 };
 

@@ -532,6 +532,49 @@
                 .join("");
               return `<div class="pipeline-flow" aria-label="CNN Architecture Flow">${nodes}</div>`;
             }
+            if (b.type === "svg") {
+              return `
+                <figure class="svg-diagram-box">
+                  ${b.svg}
+                  ${b.caption ? `<figcaption>${formatBilingualHtml(b.caption)}</figcaption>` : ""}
+                </figure>
+              `;
+            }
+            if (b.type === "optimizer-playground") {
+              return `
+                <div class="opt-playground" data-opt-playground="1">
+                  <div class="opt-pg-header">
+                    <div>
+                      <strong style="font-size:0.96rem;">🎮 Interactive 2D Loss Ravine Playground</strong>
+                      <div style="font-size:0.82rem;color:var(--muted);">Surface: $L(x, y) = 0.06x^2 + 1.2y^2$ (20× steeper vertically than horizontally) · Start $(-4.2, 2.2)$ → Minimum $(0, 0)$</div>
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button type="button" class="btn-primary opt-btn-animate" style="padding:6px 12px;font-size:0.82rem;">▶ Animate</button>
+                      <button type="button" class="btn-secondary opt-btn-reset" style="padding:6px 12px;font-size:0.82rem;">🔄 Reset</button>
+                    </div>
+                  </div>
+                  <div class="opt-pg-legend">
+                    <label class="opt-chip"><input type="checkbox" class="opt-chk" value="sgd" checked /><span class="opt-swatch" style="background:#f87171;"></span>SGD</label>
+                    <label class="opt-chip"><input type="checkbox" class="opt-chk" value="momentum" checked /><span class="opt-swatch" style="background:#fbbf24;"></span>SGD + Momentum (β=0.85)</label>
+                    <label class="opt-chip"><input type="checkbox" class="opt-chk" value="adagrad" checked /><span class="opt-swatch" style="background:#c084fc;"></span>AdaGrad</label>
+                    <label class="opt-chip"><input type="checkbox" class="opt-chk" value="rmsprop" checked /><span class="opt-swatch" style="background:#38bdf8;"></span>RMSProp (β=0.9)</label>
+                    <label class="opt-chip"><input type="checkbox" class="opt-chk" value="adam" checked /><span class="opt-swatch" style="background:#34d399;"></span>Adam (β₁=0.9, β₂=0.999)</label>
+                  </div>
+                  <div class="opt-pg-controls">
+                    <label>Learning Rate η = <span class="opt-lr-val">0.35</span>
+                      <input type="range" class="opt-lr-slider" min="0.05" max="0.70" step="0.05" value="0.35" />
+                    </label>
+                    <label>Steps = <span class="opt-steps-val">35</span>
+                      <input type="range" class="opt-steps-slider" min="5" max="70" step="5" value="35" />
+                    </label>
+                  </div>
+                  <div class="opt-canvas-wrap">
+                    <canvas class="opt-canvas" width="760" height="340"></canvas>
+                  </div>
+                  <div class="opt-metrics"></div>
+                </div>
+              `;
+            }
             if (b.type === "table") {
               return renderResponsiveTable(b, sIdx);
             }
@@ -549,6 +592,200 @@
       .join("");
 
     panel.innerHTML = sectionsHtml;
+    panel.querySelectorAll("[data-opt-playground='1']").forEach(initOptimizerPlayground);
+  }
+
+  function initOptimizerPlayground(root) {
+    const canvas = root.querySelector(".opt-canvas");
+    const ctx = canvas?.getContext("2d");
+    const lrSlider = root.querySelector(".opt-lr-slider");
+    const stepsSlider = root.querySelector(".opt-steps-slider");
+    const lrLabel = root.querySelector(".opt-lr-val");
+    const stepsLabel = root.querySelector(".opt-steps-val");
+    const metricsEl = root.querySelector(".opt-metrics");
+    if (!canvas || !ctx) return;
+
+    const OPT_META = {
+      sgd: { name: "SGD", color: "#f87171" },
+      momentum: { name: "Momentum", color: "#fbbf24" },
+      adagrad: { name: "AdaGrad", color: "#c084fc" },
+      rmsprop: { name: "RMSProp", color: "#38bdf8" },
+      adam: { name: "Adam", color: "#34d399" }
+    };
+
+    const lossFn = (x, y) => 0.06 * x * x + 1.2 * y * y;
+    const gradFn = (x, y) => [0.12 * x, 2.4 * y];
+
+    function simulate(kind, lr, steps) {
+      let x = -4.2, y = 2.2;
+      const pts = [[x, y]];
+      let vx = 0, vy = 0, sx = 0, sy = 0, mx = 0, my = 0;
+      const eps = 1e-8;
+      for (let t = 1; t <= steps; t++) {
+        const [gx, gy] = gradFn(x, y);
+        if (kind === "sgd") {
+          x -= lr * gx;
+          y -= lr * gy;
+        } else if (kind === "momentum") {
+          vx = 0.85 * vx + gx;
+          vy = 0.85 * vy + gy;
+          x -= lr * 0.45 * vx;
+          y -= lr * 0.45 * vy;
+        } else if (kind === "adagrad") {
+          sx += gx * gx;
+          sy += gy * gy;
+          x -= (lr * 2.2 * gx) / (Math.sqrt(sx) + eps);
+          y -= (lr * 2.2 * gy) / (Math.sqrt(sy) + eps);
+        } else if (kind === "rmsprop") {
+          sx = 0.9 * sx + 0.1 * gx * gx;
+          sy = 0.9 * sy + 0.1 * gy * gy;
+          x -= (lr * 0.55 * gx) / (Math.sqrt(sx) + eps);
+          y -= (lr * 0.55 * gy) / (Math.sqrt(sy) + eps);
+        } else if (kind === "adam") {
+          mx = 0.9 * mx + 0.1 * gx;
+          my = 0.9 * my + 0.1 * gy;
+          sx = 0.999 * sx + 0.001 * gx * gx;
+          sy = 0.999 * sy + 0.001 * gy * gy;
+          const mhx = mx / (1 - Math.pow(0.9, t));
+          const mhy = my / (1 - Math.pow(0.9, t));
+          const vhx = sx / (1 - Math.pow(0.999, t));
+          const vhy = sy / (1 - Math.pow(0.999, t));
+          x -= (lr * 0.8 * mhx) / (Math.sqrt(vhx) + eps);
+          y -= (lr * 0.8 * mhy) / (Math.sqrt(vhy) + eps);
+        }
+        if (!Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 12 || Math.abs(y) > 12) {
+          pts.push([Math.max(-5, Math.min(5, x || 0)), Math.max(-3, Math.min(3, y || 0))]);
+          break;
+        }
+        pts.push([x, y]);
+      }
+      return pts;
+    }
+
+    const toPx = (x, y) => [((x + 5) / 10) * canvas.width, ((3 - y) / 6) * canvas.height];
+
+    function drawFrame(maxStep) {
+      const lr = Number(lrSlider.value);
+      const totalSteps = Number(stepsSlider.value);
+      lrLabel.textContent = lr.toFixed(2);
+      stepsLabel.textContent = String(totalSteps);
+
+      ctx.fillStyle = "#0b1120";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Draw elliptical loss contours L(x,y) = c
+      const levels = [0.05, 0.2, 0.5, 1.0, 2.0, 3.5, 5.5, 8.0];
+      levels.forEach((c) => {
+        const rx = (Math.sqrt(c / 0.06) / 10) * canvas.width;
+        const ry = (Math.sqrt(c / 1.2) / 6) * canvas.height;
+        const [cx, cy] = toPx(0, 0);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+
+      // Axes
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+      ctx.beginPath();
+      ctx.moveTo(0, canvas.height / 2);
+      ctx.lineTo(canvas.width, canvas.height / 2);
+      ctx.moveTo(canvas.width / 2, 0);
+      ctx.lineTo(canvas.width / 2, canvas.height);
+      ctx.stroke();
+
+      // Minimum marker ★ (0, 0)
+      const [mx, my] = toPx(0, 0);
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(mx, my, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "bold 12px ui-monospace, monospace";
+      ctx.fillText("★ Min (0,0)", mx + 8, my - 6);
+
+      // Start marker
+      const [sx0, sy0] = toPx(-4.2, 2.2);
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.arc(sx0, sy0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillText("Start (-4.2, 2.2)", sx0 + 8, sy0 - 4);
+
+      const enabled = Array.from(root.querySelectorAll(".opt-chk:checked")).map((c) => c.value);
+      const metricCards = [];
+
+      enabled.forEach((kind) => {
+        const pts = simulate(kind, lr, totalSteps);
+        const slice = pts.slice(0, Math.min(pts.length, maxStep + 1));
+        const meta = OPT_META[kind];
+        ctx.strokeStyle = meta.color;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        slice.forEach(([px, py], i) => {
+          const [cx, cy] = toPx(px, py);
+          if (i === 0) ctx.moveTo(cx, cy);
+          else ctx.lineTo(cx, cy);
+        });
+        ctx.stroke();
+
+        // Dots on each step + end point
+        slice.forEach(([px, py], i) => {
+          const [cx, cy] = toPx(px, py);
+          ctx.fillStyle = meta.color;
+          ctx.beginPath();
+          ctx.arc(cx, cy, i === slice.length - 1 ? 4.5 : 2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        const [ex, ey] = slice[slice.length - 1];
+        const finalLoss = lossFn(ex, ey);
+        metricCards.push(`
+          <div class="opt-metric-card">
+            <div class="opt-metric-name"><span class="opt-swatch" style="background:${meta.color};"></span>${meta.name}</div>
+            <div class="opt-metric-val">Loss: <strong>${finalLoss.toFixed(4)}</strong></div>
+            <div class="opt-metric-val">(${ex.toFixed(2)}, ${ey.toFixed(2)})</div>
+          </div>
+        `);
+      });
+
+      if (metricsEl) metricsEl.innerHTML = metricCards.join("");
+    }
+
+    let animTimer = null;
+    let rafId = null;
+    const stopAnim = () => {
+      clearTimeout(animTimer);
+      cancelAnimationFrame(rafId);
+    };
+    const animateRun = () => {
+      stopAnim();
+      const total = Number(stepsSlider.value);
+      let step = 0;
+      const tick = () => {
+        drawFrame(step);
+        if (step < total) {
+          step++;
+          animTimer = setTimeout(() => {
+            rafId = requestAnimationFrame(tick);
+          }, 45);
+        }
+      };
+      tick();
+    };
+
+    root.querySelector(".opt-btn-animate")?.addEventListener("click", animateRun);
+    root.querySelector(".opt-btn-reset")?.addEventListener("click", () => {
+      stopAnim();
+      lrSlider.value = "0.35";
+      stepsSlider.value = "35";
+      drawFrame(35);
+    });
+    lrSlider.addEventListener("input", () => drawFrame(Number(stepsSlider.value)));
+    stepsSlider.addEventListener("input", () => drawFrame(Number(stepsSlider.value)));
+    root.querySelectorAll(".opt-chk").forEach((c) => c.addEventListener("change", () => drawFrame(Number(stepsSlider.value))));
+
+    drawFrame(Number(stepsSlider.value));
   }
 
   // --------------------------------------------------------------------------

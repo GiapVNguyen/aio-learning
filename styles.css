@@ -1586,3 +1586,113 @@ dialog.app-dialog::backdrop {
   border-inline-start: 4px solid var(--accent);
   font-size: 0.86rem;
 }
+
+/* ============================================================================
+   Visual Diagrams (SVG) & Interactive 2D Optimizer Playground
+   ============================================================================ */
+.svg-diagram-box {
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+.svg-diagram-box svg {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+}
+.svg-diagram-box figcaption {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.opt-playground {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1.5px solid var(--hero-bd);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.opt-pg-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.opt-pg-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.opt-pg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.opt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.opt-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.opt-canvas-wrap {
+  background: #0b1120;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.opt-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 360px;
+}
+.opt-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.opt-metric-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+}
+.opt-metric-name {
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+.opt-metric-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+}
