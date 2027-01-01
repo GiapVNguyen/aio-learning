@@ -109,10 +109,11 @@ window.AIO_COURSES = {
     id: "deepdive",
     code: "⚡ Deep Dives",
     name: "Deep Dives · Core Algorithms & Visual Intuition",
-    subtitle: "Standalone cross-module deep dives with interactive visualizations (Optimizers, Regularization, LR Schedules...)",
+    subtitle: "Standalone cross-module deep dives with interactive visualizations (Optimizers, Handling Missing Values, Regularization...)",
     accent: "#059669",
     roadmap: [
-      { id: "dd-optimizers", date: "Core", title: "Optimizers: SGD, Momentum, AdaGrad, RMSProp, Adam & AdamW", status: "ready" }
+      { id: "dd-optimizers", date: "Core", title: "Optimizers: SGD, Momentum, AdaGrad, RMSProp, Adam & AdamW", status: "ready" },
+      { id: "dd-missing-values", date: "Core", title: "Handling Missing Values: Pandas, SQL & ML Imputation", status: "ready" }
     ],
     lessons: {}
   }
