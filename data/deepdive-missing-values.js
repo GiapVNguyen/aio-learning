@@ -1,30 +1,32 @@
 // ============================================================================
-// Deep Dives · Core Lesson: Handling Missing Values (Pandas, SQL, EDA & ML Imputation)
-// Synthesized from AIO 2026:
+// Deep Dives · Core Lesson: Handling Missing Values (Pandas, SQL, ML & Multiple Imputation)
+// Synthesized from AIO 2026 + Clinical Biostatistics Workflow (KALC-R Lung Cancer):
 //   - Warm-up (6.3 Data Cleaning: Pandas & SQL Slides v3 + Scripts)
 //   - Module 1 (2.6 Tabular & Time-series Data Slides v2)
 //   - Module 2 (20.7 Kaggle Competition 2 — Clinical Missingness as Information)
 //   - Module 3 (8.19 Random Forest Proximity Imputation + 8.30 GB/XGB/LGBM Pipelines)
+//   - Clinical Biostatistics / SAS Workflow (KALC-R Lung Cancer: PROC MI FCS + PROC MIANALYZE)
 // Language: Academic English with Vietnamese technical terms in quotes ("...")
 // ============================================================================
 
 window.AIO_REGISTER_LESSON("deepdive", {
   id: "dd-missing-values",
   date: "Core",
-  moduleLabel: "Data Cleaning, Clinical EDA & ML Imputation",
-  title: "Handling Missing Values: From Pandas & SQL to ML Imputation",
-  subtitleVi: "Xử lý dữ liệu bị khuyết từ SQL/Pandas đến Imputation bằng Machine Learning",
+  moduleLabel: "Data Cleaning, ML Imputation & Biostatistics MI",
+  title: "Handling Missing Values: SQL/Pandas, ML Pipelines & Multiple Imputation",
+  subtitleVi: "Xử lý dữ liệu khuyết: SQL/Pandas, ML Imputation & Multiple Imputation (Rubin's Rules / SAS)",
   summary:
-    'A complete cross-module synthesis of how to diagnose, recover, flag, and impute **missing values ("giá trị bị khuyết")** across SQL, Pandas, Scikit-learn Pipelines, Time-Series, Random Forest **Proximity Matrices ("ma trận độ gần")**, and Gradient Boosted Trees—with special emphasis on **informative missingness ("khuyết dữ liệu mang thông tin")** and **data leakage prevention ("chống rò rỉ dữ liệu")** in clinical & tabular ML.',
+    'A complete cross-module synthesis bridging **Machine Learning** and **Clinical Biostatistics** for handling **missing values ("giá trị bị khuyết")**: SQL/Pandas cleaning, **informative missingness ("khuyết dữ liệu mang thông tin")**, Random Forest **Proximity Matrices ("ma trận độ gần")**, leakage-free Scikit-learn Pipelines, and gold-standard **Multiple Imputation ("điền khuyết bội")** using **FCS**, **Rubin\'s Rules ("quy tắc Rubin")**, and SAS `PROC MI` / `PROC MIANALYZE`.',
   sources: [
     "Warm-up 6.3 (Data Cleaning SQL & Pandas)",
     "Module 1 · 2.6 (Tabular & Time-series)",
     "Module 2 · 20.7 (Kaggle Clinical EDA)",
-    "Module 3 · 8.19 & 8.30 (RF Proximity & Sklearn Pipelines)"
+    "Module 3 · 8.19 & 8.30 (RF Proximity & Sklearn Pipelines)",
+    "KALC-R Biostatistics SAS (PROC MI FCS & PROC MIANALYZE)"
   ],
 
   // ==========================================================================
-  // TAB 1: CORE LECTURE (7 Sections + 2 Custom SVG Diagrams)
+  // TAB 1: CORE LECTURE (7 Sections + 3 Custom SVG Diagrams)
   // ==========================================================================
   lectureSections: [
     {
@@ -242,9 +244,111 @@ window.AIO_REGISTER_LESSON("deepdive", {
           rows: [
             ["Mean / Median / Mode (`SimpleImputer`)", "No (univariate)", "Fast baselines, MCAR data, linear/neural models (+ `add_indicator=True`).", "Underestimates variance & ignores correlations across columns; Mean is sensitive to outliers (prefer **Median** for skewed data)."],
             ["`KNNImputer`", "Yes (local distance)", "Small-to-medium numeric datasets with MAR correlations.", "Requires feature scaling (`StandardScaler`) first; slow $O(N^2)$ on large datasets."],
-            ["`IterativeImputer` (MICE) / RF Proximity", "Yes (multivariate)", "Clinical/biomedical cohorts with MAR missingness across correlated labs.", "Higher compute; must fit strictly inside CV folds to avoid leakage!"],
+            ["`IterativeImputer` (Single MICE) / RF Proximity", "Yes (multivariate)", "ML prediction on tabular/clinical cohorts with MAR correlations.", "Outputs only 1 imputed dataset (Single Imputation)—fine for predictive ML, but **underestimates Standard Errors** for statistical inference!"],
+            ["**Multiple Imputation (`PROC MI` + `PROC MIANALYZE` / R `mice`)**", "Yes (stochastic FCS)", "**Clinical epidemiology & hypothesis testing** (valid aOR, HR, 95% CI, p-values under MAR).", "Must include **outcome + covariates + auxiliary variables** in imputation model; pool via **Rubin's Rules** on log scale!"],
             ["Native Tree Splits (`XGBoost`, `LightGBM`, `CatBoost`)", "Yes (automatic!)", "Tabular ML competitions & production tree models.", "**Sparsity-aware split finding** learns whether `NaN` goes Left or Right at each node—test BOTH native `NaN` and explicit imputation on CV!"],
             ["Time-Series `ffill()` / `interpolate(method='time')`", "Temporal continuity", "Daily sales, ICU vitals, sensor streams (Module 1 · 2.6).", "**NEVER** use backward-fill (`bfill`) or global mean on forecasting sets—they leak future information (**look-ahead bias**, \"thiên kiến nhìn trước\")!"]
+          ]
+        }
+      ]
+    },
+    {
+      icon: "🧬",
+      title: "7. Multiple Imputation (MI), FCS & Rubin's Rules — Clinical Biostatistics Standard (SAS)",
+      blocks: [
+        {
+          type: "p",
+          text: 'All methods in Sections 4–6 perform **Single Imputation ("điền khuyết đơn")**: they fill each missing cell with **one single value**. While single imputation works well for pure ML prediction (maximizing AUC/F1 on a test set), it is **statistically invalid for clinical inference** (estimating Adjusted Odds Ratios, Hazard Ratios, 95% Confidence Intervals, and $p$-values) because treating guessed values as 100% certain **artificially shrinks Standard Errors (SE)** and inflates false-positive findings!'
+        },
+        {
+          type: "callout",
+          variant: "success",
+          title: 'The Gold Standard in Medical Research: Multiple Imputation ("Điền khuyết bội")',
+          text: 'Instead of filling each missing cell once, **Multiple Imputation (Rubin, 1987)** generates **$m$ complete datasets** (e.g., $m = 20$) via stochastic posterior draws, fits the exact same statistical model on each dataset independently, and pools all $m$ results using **Rubin\'s Rules ("quy tắc Rubin")** to properly incorporate both **within-imputation** ($W$) and **between-imputation** ($B$) uncertainty!'
+        },
+        {
+          type: "svg",
+          caption: "3-Phase Multiple Imputation Workflow: Impute (PROC MI FCS) → Analyze (PROC LOGISTIC) → Pool (PROC MIANALYZE)",
+          svg: `<svg viewBox="0 0 780 235" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Three-phase Multiple Imputation workflow: Impute, Analyze, Pool">
+            <defs>
+              <marker id="miArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+              </marker>
+            </defs>
+            <rect x="8" y="8" width="764" height="219" rx="14" fill="#0f172a"/>
+            <!-- Input Box -->
+            <rect x="22" y="64" width="128" height="104" rx="11" fill="#1e293b" stroke="#f87171" stroke-width="2"/>
+            <text x="86" y="92" text-anchor="middle" fill="#fecaca" font-family="system-ui,sans-serif" font-weight="800" font-size="12.5">Incomplete Data</text>
+            <text x="86" y="112" text-anchor="middle" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="10.5">KALC-R Cohort</text>
+            <text x="86" y="130" text-anchor="middle" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="10">e.g. ECOG missing</text>
+            <text x="86" y="148" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9.5">+ Outcome + Aux vars</text>
+
+            <!-- Arrow 1 -->
+            <path d="M 150 116 L 182 116" fill="none" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#miArr)"/>
+
+            <!-- Phase 1: Impute -->
+            <rect x="186" y="26" width="176" height="180" rx="12" fill="#1e3a8a" stroke="#60a5fa" stroke-width="2"/>
+            <text x="274" y="50" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-weight="800" font-size="12.5">1. IMPUTE (PROC MI)</text>
+            <text x="274" y="68" text-anchor="middle" fill="#bfdbfe" font-family="system-ui,sans-serif" font-size="10">FCS Logistic · m = 20 draws</text>
+            <rect x="204" y="80" width="140" height="28" rx="6" fill="#0f172a" stroke="#93c5fd" stroke-width="1.2"/>
+            <text x="274" y="98" text-anchor="middle" fill="#e0f2fe" font-family="ui-monospace,monospace" font-size="10.5">Dataset _Imp_ = 1</text>
+            <rect x="204" y="114" width="140" height="28" rx="6" fill="#0f172a" stroke="#93c5fd" stroke-width="1.2"/>
+            <text x="274" y="132" text-anchor="middle" fill="#e0f2fe" font-family="ui-monospace,monospace" font-size="10.5">Dataset _Imp_ = 2</text>
+            <text x="274" y="158" text-anchor="middle" fill="#93c5fd" font-family="system-ui,sans-serif" font-weight="700" font-size="12">⋮</text>
+            <rect x="204" y="166" width="140" height="28" rx="6" fill="#0f172a" stroke="#93c5fd" stroke-width="1.2"/>
+            <text x="274" y="184" text-anchor="middle" fill="#e0f2fe" font-family="ui-monospace,monospace" font-size="10.5">Dataset _Imp_ = 20</text>
+
+            <!-- Arrow 2 -->
+            <path d="M 362 116 L 394 116" fill="none" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#miArr)"/>
+
+            <!-- Phase 2: Analyze -->
+            <rect x="398" y="26" width="166" height="180" rx="12" fill="#4c1d95" stroke="#c084fc" stroke-width="2"/>
+            <text x="481" y="50" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-weight="800" font-size="12.5">2. ANALYZE (× 20)</text>
+            <text x="481" y="68" text-anchor="middle" fill="#e9d5ff" font-family="system-ui,sans-serif" font-size="10">PROC LOGISTIC by _Imp_</text>
+            <rect x="414" y="80" width="134" height="28" rx="6" fill="#0f172a" stroke="#d8b4fe" stroke-width="1.2"/>
+            <text x="481" y="98" text-anchor="middle" fill="#f3e8ff" font-family="ui-monospace,monospace" font-size="10.5">β̂₁ , SE₁</text>
+            <rect x="414" y="114" width="134" height="28" rx="6" fill="#0f172a" stroke="#d8b4fe" stroke-width="1.2"/>
+            <text x="481" y="132" text-anchor="middle" fill="#f3e8ff" font-family="ui-monospace,monospace" font-size="10.5">β̂₂ , SE₂</text>
+            <text x="481" y="158" text-anchor="middle" fill="#d8b4fe" font-family="system-ui,sans-serif" font-weight="700" font-size="12">⋮</text>
+            <rect x="414" y="166" width="134" height="28" rx="6" fill="#0f172a" stroke="#d8b4fe" stroke-width="1.2"/>
+            <text x="481" y="184" text-anchor="middle" fill="#f3e8ff" font-family="ui-monospace,monospace" font-size="10.5">β̂₂₀ , SE₂₀</text>
+
+            <!-- Arrow 3 -->
+            <path d="M 564 116 L 596 116" fill="none" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#miArr)"/>
+
+            <!-- Phase 3: Pool -->
+            <rect x="600" y="42" width="156" height="148" rx="12" fill="#064e3b" stroke="#34d399" stroke-width="2"/>
+            <text x="678" y="68" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-weight="800" font-size="12.5">3. POOL (Rubin's)</text>
+            <text x="678" y="86" text-anchor="middle" fill="#a7f3d0" font-family="system-ui,sans-serif" font-size="10">PROC MIANALYZE</text>
+            <text x="678" y="110" text-anchor="middle" fill="#ecfdf5" font-family="ui-monospace,monospace" font-size="10.5">β̄ = mean(β̂ₖ)</text>
+            <text x="678" y="130" text-anchor="middle" fill="#ecfdf5" font-family="ui-monospace,monospace" font-size="10.5">T = W + (1+1/m)B</text>
+            <text x="678" y="154" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-weight="700" font-size="10.5">Valid aOR = exp(β̄)</text>
+            <text x="678" y="172" text-anchor="middle" fill="#a7f3d0" font-family="system-ui,sans-serif" font-size="10">&amp; Honest 95% CI!</text>
+          </svg>`
+        },
+        {
+          type: "h3",
+          text: "Four Essential Rules from Real Clinical Research (KALC-R Lung Cancer Cohort)"
+        },
+        {
+          type: "list",
+          ordered: true,
+          items: [
+            '**Use FCS ("Fully Conditional Specification"):** In SAS `PROC MI`, `fcs logistic(...)` specifies a tailored regression model per incomplete variable (logistic for binary `ECOG`, discriminant/multinomial for categorical, PMM/linear regression for continuous)—handling arbitrary non-monotone missingness flexibly.',
+            '**ALWAYS include the Outcome (`pn_group`) in the Imputation Model:** Unlike ML predictive pipelines, statistical inference MI MUST include the study outcome in `PROC MI`. Omitting the outcome assumes zero correlation between `ECOG` and `pn_group` for imputed cases, **biasing effect estimates toward the null (aOR → 1.0)**!',
+            '**Add Rich Auxiliary Variables ("biến phụ trợ"):** Include observed clinical predictors outside the primary regression—such as diagnosis year (`dbyear`), adjuvant therapy (`has_chemo`, `has_rt`), surgical approach (`open_surg`), granular symptoms (`cough`, `sputum`, `dyspnea`, `hemoptysis`), and histology—to make the **MAR assumption ("giả định MAR")** far more plausible!',
+            '**Triangulate with a Sensitivity Analysis Suite:** Journal reviewers expect you to prove your primary findings are not an artifact of how missingness was handled. Always report an **SMD balance audit** (recorded vs. missing) plus parallel sensitivity models!'
+          ]
+        },
+        {
+          type: "table",
+          caption: "Clinical Missingness Sensitivity Analysis Suite (KALC-R ECOG Example)",
+          headers: ["Sensitivity Strategy", "Cohort N", "Strength", "Limitation / Bias Risk"],
+          rows: [
+            ["1. Complete-Case Analysis (CCA)", "Smallest (drops missing ECOG)", "Simple, transparent primary anchor; unbiased if missingness depends only on covariates (not outcome).", "Loses statistical power & can introduce **selection bias** if excluded patients differ systematically."],
+            ["2. Missing-Indicator (`ECOG='9'`)", "Expanded $N$", "Retains all patients; tests directly whether `Missing ECOG` itself predicts outcome (MNAR check).", "Can bias **other** regression coefficients in non-randomized observational studies (even under MCAR!)."],
+            ["3. Excluding the Variable", "Expanded $N$", "Checks stability of all remaining predictors (e.g., `cT stage`, `lobe`, `age`) without ECOG.", "Risk of **unmeasured confounding** if ECOG is a true confounder."],
+            ["4. Multiple Imputation (`FCS, m=20` + Rubin's Rules)", "Expanded $N$", "**Gold standard under MAR**: preserves full sample size AND propagates imputation uncertainty into valid 95% CIs.", "Requires well-specified imputation model (including outcome + auxiliary variables) & careful verification of MAR."]
           ]
         }
       ]
@@ -302,6 +406,34 @@ window.AIO_REGISTER_LESSON("deepdive", {
       latex: String.raw`$$\hat{x}(t) = x(t_1) + \frac{t - t_1}{t_2 - t_1}\bigl(x(t_2) - x(t_1)\bigr), \qquad t_1 < t < t_2$$`,
       intuition:
         'Draws a straight line between the nearest known past value $x(t_1)$ and next value $x(t_2)$. Great for historical EDA/sensor cleaning, **but in real-time forecasting use `ffill()` (Last Observation Carried Forward)** so future data $t_2$ never leaks backward!'
+    },
+    {
+      title: "Rubin's Rules: Pooled Estimate & Total Variance in Multiple Imputation",
+      category: "Biostatistics · Multiple Imputation",
+      latex: String.raw`$$\bar{Q} = \frac{1}{m}\sum_{k=1}^{m}\hat{Q}_k, \qquad W = \frac{1}{m}\sum_{k=1}^{m} U_k, \qquad B = \frac{1}{m-1}\sum_{k=1}^{m}(\hat{Q}_k - \bar{Q})^2, \qquad T = W + \left(1 + \frac{1}{m}\right)B$$`,
+      intuition:
+        'Combines parameter estimates $\\hat{Q}_k$ (e.g., log-odds $\\hat{\\beta}_k$) and their squared standard errors $U_k = \\text{SE}_k^2$ across $m$ imputed datasets. **Total variance $T$** adds the average **within-imputation variance ($W$)** plus the **between-imputation variance ($B$)** scaled by $(1 + 1/m)$ for using finite $m$.',
+      symbols: [
+        '$m$: Number of imputed datasets (e.g., $m = 20$ in KALC-R `PROC MI`; rule of thumb: $m \\ge$ percentage of incomplete cases).',
+        '$W$: Average **Within-Imputation Variance ("phương sai nội bộ")** — sampling uncertainty if data were complete.',
+        '$B$: **Between-Imputation Variance ("phương sai giữa các lần điền khuyết")** — extra uncertainty caused purely by missing data! (Single imputation wrongly sets $B = 0$!)'
+      ],
+      workedExample: {
+        title: "Why Single Imputation Underestimates SE vs. Rubin's Rules (m = 20)",
+        steps: [
+          'Suppose across $m = 20$ imputed datasets, the average log-odds for `ECOG ≥ 1` is $\\bar{\\beta} = 0.40$, average within-imputation variance is $W = 0.0100$ (so naive Single Imputation SE $= \\sqrt{0.0100} = 0.100$), and between-imputation variance across the 20 draws is $B = 0.0040$.',
+          'Compute **Total Variance** by Rubin\'s Rules: $T = W + (1 + \\frac{1}{20})B = 0.0100 + 1.05 \\times 0.0040 = 0.0100 + 0.0042 = \\mathbf{0.0142}$.',
+          'Honest **Pooled SE**: $\\text{SE}_{\\text{MI}} = \\sqrt{0.0142} \\approx \\mathbf{0.119}$ (19% wider than the overly optimistic $0.100$ from Single Imputation!).',
+          'Relative increase in variance due to missingness: $r = (1 + 1/m)B / W = 0.0042 / 0.0100 = 0.42$ ($42\\%$ extra variance from missing ECOG—properly reflected in your 95% CI and $p$-value!).'
+        ]
+      }
+    },
+    {
+      title: "Pooling Logistic Regression Estimates: Log-Odds Scale to Adjusted Odds Ratio (aOR)",
+      category: "Biostatistics · SAS PROC MIANALYZE",
+      latex: String.raw`$$\text{aOR} = \exp(\bar{\beta}), \qquad 95\%\text{ CI} = \Bigl[\exp\!\bigl(\bar{\beta} - t_{\nu,\,0.975}\sqrt{T}\bigr),\; \exp\!\bigl(\bar{\beta} + t_{\nu,\,0.975}\sqrt{T}\bigr)\Bigr]$$`,
+      intuition:
+        'Never average raw Odds Ratios across imputations (ORs are right-skewed!). `PROC MIANALYZE` pools the symmetric **log-odds (`Estimate`)** and `StdErr` using Rubin\'s Rules (with Barnard-Rubin degrees of freedom $\\nu$), then you exponentiate `exp(Estimate)`, `exp(LCLMean)`, and `exp(UCLMean)` once at the very end.'
     }
   ],
 
@@ -413,6 +545,41 @@ window.AIO_REGISTER_LESSON("deepdive", {
       category: "Time-Series",
       definition: "Carries the most recent past observed value forward into subsequent missing timestamps without leaking future observations.",
       example: "df['heart_rate'] = df['heart_rate'].ffill()"
+    },
+    {
+      term: "Multiple Imputation (MI)",
+      vi: "Điền khuyết bội / đa lần",
+      category: "Biostatistics",
+      definition: "Gold-standard statistical framework that generates m complete datasets (e.g., m=20) via stochastic draws, analyzes each separately, and pools estimates via Rubin's Rules to preserve valid 95% CIs and p-values.",
+      example: "PROC MI (nimpute=20) → PROC LOGISTIC (by _Imputation_) → PROC MIANALYZE in SAS."
+    },
+    {
+      term: "Rubin's Rules",
+      vi: "Quy tắc Rubin (gộp ước lượng MI)",
+      category: "Biostatistics",
+      definition: "Mathematical rules combining m imputed model estimates into one pooled estimate (mean) and total variance T = W + (1 + 1/m)B capturing both sampling error and missing-data uncertainty.",
+      example: "Implemented automatically by SAS PROC MIANALYZE or R mice::pool()."
+    },
+    {
+      term: "FCS (Fully Conditional Specification)",
+      vi: "Đặc tả có điều kiện đầy đủ (chuỗi phương trình)",
+      category: "Biostatistics",
+      definition: "Flexible iterative Multiple Imputation algorithm (also known as MICE) that specifies a separate conditional regression model for each incomplete variable (e.g., logistic for binary ECOG, PMM for continuous).",
+      example: "fcs logistic(ecog_num = pn_group age_grp ... has_chemo has_rt);"
+    },
+    {
+      term: "Auxiliary Variables (in MI)",
+      vi: "Biến phụ trợ trong điền khuyết bội",
+      category: "Biostatistics",
+      definition: "Observed variables excluded from the primary analysis model but included in the MI imputation model because they correlate with the incomplete variable or its missingness—strengthening the MAR assumption.",
+      example: "Diagnosis year (dbyear), adjuvant chemo/RT, surgical approach, and respiratory symptoms when imputing ECOG."
+    },
+    {
+      term: "Within- & Between-Imputation Variance (W, B)",
+      vi: "Phương sai nội bộ (W) & giữa các lần điền (B)",
+      category: "Biostatistics",
+      definition: "The two variance components in Rubin's Rules: W is the mean squared SE within each imputed dataset, while B measures how much estimates fluctuate across the m imputed datasets.",
+      example: "Single imputation ignores B (treating B=0), leading to artificially narrow confidence intervals."
     }
   ],
 
@@ -577,6 +744,69 @@ def clean_timeseries_missing(df, time_col="Date", val_col="Revenue"): # Safe chr
     return df                                                   # Ready for lag / rolling feature creation`,
       explanation:
         'In time-series forecasting, **forward-fill (`ffill`)** respects causality (uses only past observations), whereas **backward-fill (`bfill`)** or **global mean** causes **look-ahead bias ("thiên kiến nhìn trước")**!'
+    },
+    {
+      title: "6. SAS Multiple Imputation (PROC MI FCS + PROC LOGISTIC + PROC MIANALYZE — KALC-R)",
+      lang: "sas",
+      code: `/* =========================================================================
+   Multiple Imputation (m=20, FCS Logistic) & Rubin's Rules Pooling in SAS
+   Modeled on KALC-R Lung Cancer ECOG Sensitivity Workflow
+   ========================================================================= */
+
+/* --- PHASE 1: IMPUTE — Create m=20 stochastic datasets via FCS Logistic --- */
+proc mi data=work.mi_input nimpute=20 seed=20261230 out=work.mi_out noprint; /* Generate 20 completed datasets */
+  class ecog_num pn_group age_grp sex_model smoke_model reason_model
+        lobe ct_grp hist_model yr_cat;                                       /* Declare categorical variables */
+  fcs logistic(                                                              /* Binary logistic FCS for ECOG */
+    ecog_num = pn_group age_grp sex_model smoke_model reason_model           /* MUST include outcome (pn_group) + covariates! */
+               lobe ct_grp hist_model                                        /* Clinical tumor & histology predictors */
+               yr_cat has_chemo has_rt open_surg                             /* Auxiliary variables strengthen MAR! */
+               symp_cough symp_sputum symp_dyspnea symp_hemopt / details     /* Granular symptom auxiliaries */
+  );
+  var pn_group age_grp sex_model smoke_model reason_model lobe ct_grp
+      hist_model yr_cat has_chemo has_rt open_surg
+      symp_cough symp_sputum symp_dyspnea symp_hemopt ecog_num;              /* Order vars; target variable last */
+run;
+
+/* --- PHASE 2: ANALYZE — Fit Multinomial Logistic independently on all 20 datasets --- */
+ods exclude all;                                                             /* Suppress 20 bulky individual logs */
+ods output ParameterEstimates=work.mi_multi_est;                             /* Save beta & StdErr across _Imputation_=1..20 */
+proc logistic data=work.mi_out;
+  by _Imputation_;                                                           /* Critical: run separate model per dataset! */
+  class age_grp(ref='1') sex_model(ref='2') smoke_model(ref='1')
+        ecog_num(ref='0') reason_model(ref='2') lobe(ref='1')
+        ct_grp(ref='1') / param=ref;                                         /* Reference cell coding (param=ref) */
+  model pn_group(ref='pN0') = age_grp sex_model smoke_model ecog_num
+                              reason_model lobe ct_grp / link=glogit;        /* Generalized logit (multinomial) */
+run;
+ods exclude none;
+
+/* --- Prepare unique parameter ID & sort before pooling (required for multinomial!) --- */
+data work.mi_pool_in;
+  set work.mi_multi_est;
+  length param_id $40;
+  param_id = strip(Variable) || '_' || strip(ClassVal0);                     /* Unique key per predictor level */
+  if strip(Variable)='Intercept' then param_id='Intercept';
+run;
+proc sort data=work.mi_pool_in; by Response param_id _Imputation_; run;      /* Sort by outcome level + param + imp */
+
+/* --- PHASE 3: POOL — Combine 20 estimates using Rubin's Rules (PROC MIANALYZE) --- */
+ods output ParameterEstimates=work.mi_pooled;
+proc mianalyze data=work.mi_pool_in;
+  by Response param_id;                                                      /* Pool separately for pN1 vs pN0 & pN2/3 vs pN0 */
+  modeleffects Estimate;                                                     /* Log-odds coefficient (beta_hat) */
+  stderr StdErr;                                                             /* Within-imputation standard error */
+run;
+
+/* --- Back-transform pooled log-odds to Adjusted Odds Ratios (aOR & 95% CI) --- */
+data work.mi_final_aor;
+  set work.mi_pooled;
+  aOR = exp(Estimate);                                                       /* Exponentiate ONLY AFTER pooling! */
+  LCL = exp(LCLMean);                                                        /* Lower 95% CI incorporating W + (1+1/m)B */
+  UCL = exp(UCLMean);                                                        /* Upper 95% CI incorporating W + (1+1/m)B */
+run;`,
+      explanation:
+        'Notice the 3 critical biostatistics safeguards in this SAS template: (1) **`pn_group` (outcome) + auxiliary variables** are inside `fcs logistic(...)`, (2) `by _Imputation_;` fits 20 independent models, and (3) `PROC MIANALYZE` pools **log-odds** via Rubin\'s Rules *before* computing `aOR = exp(Estimate)`!'
     }
   ],
 
@@ -648,13 +878,53 @@ def clean_timeseries_missing(df, time_col="Date", val_col="Revenue"): # Safe chr
               text: 'On Iteration 1, the Random Forest is trained using rough initial guesses (e.g., `Weight = 167.5`), so leaf assignments and proximities are slightly noisy. After updating `Weight` to `198.5` via proximity weights, rebuilding the forest produces **cleaner tree splits and sharper proximities**. Repeating 5–7 times lets the imputed values stabilize consistently with the full feature structure.'
             }
           ]
+        },
+        {
+          question: "Why MUST we include the outcome variable (`pn_group`) in SAS `PROC MI` — doesn't that cause Data Leakage?",
+          answerBlocks: [
+            {
+              type: "p",
+              text: 'This is the single biggest conceptual bridge between **ML Prediction** and **Statistical Inference (Biostatistics)**!'
+            },
+            {
+              type: "list",
+              items: [
+                '**In Statistical Inference (Epidemiology / Clinical Studies):** Your goal is to estimate unbiased population associations (aOR, HR, 95% CI) on an observed cohort where outcome $Y$ is known. If you omit $Y$ from the `PROC MI` imputation model, you implicitly force the imputed `ECOG` values to have **zero correlation with $Y$**, severely **attenuating (biasing toward 1.0)** the true Odds Ratio!',
+                '**In Predictive Machine Learning:** At test/deployment time, outcome $Y_{\\text{test}}$ does **not** exist yet! Using $Y$ to impute $X$ in a predictive pipeline would be fatal target leakage. Therefore: **include $Y$ for causal/epidemiological MI inference; NEVER use $Y$ for ML test-set imputation!**'
+              ]
+            }
+          ]
+        },
+        {
+          question: "How is Scikit-learn's `IterativeImputer` (MICE) different from true Multiple Imputation (`PROC MI` + `PROC MIANALYZE` or R `mice`)?",
+          answerBlocks: [
+            {
+              type: "list",
+              items: [
+                '**`sklearn.impute.IterativeImputer` (by default):** Runs chained equations to produce **ONE deterministic imputed dataset** (`sample_posterior=False`). It is designed for **ML prediction pipelines** and does NOT pool variance across multiple draws—so using its output for `p`-values and 95% CIs underestimates Standard Errors!',
+                '**SAS `PROC MI` + `PROC MIANALYZE` (True MI):** Draws **$m$ stochastic realizations** (e.g., $m = 20$) from the posterior predictive distribution, fits the regression $m$ times, and pools via **Rubin\'s Rules** ($T = W + (1 + 1/m)B$) so 95% CIs and $p$-values remain statistically valid.'
+              ]
+            }
+          ]
+        },
+        {
+          question: "How many imputations ($m$) should I run in `PROC MI`, and why pair MI with a Sensitivity Analysis Suite?",
+          answerBlocks: [
+            {
+              type: "list",
+              items: [
+                '**Choosing $m$:** White, Royston & Wood (2011) recommend **$m \\ge$ percentage of incomplete cases** (e.g., if 15–20% of patients are missing `ECOG`, set `nimpute=20`; for high-stakes journals or high FMI, `m = 20` to `50` stabilizes Monte Carlo error cleanly).',
+                '**Why run a Sensitivity Suite (Complete-Case + Missing-Indicator + Excluding Variable + MI + SMD Audit):** No statistical test can prove MAR vs. MNAR from observed data alone. Showing that your primary clinical finding (e.g., `cT stage` or `ECOG` predicting nodal upstaging) remains consistent across **all four strategies** gives peer reviewers high confidence that results are not driven by missing-data assumptions!'
+              ]
+            }
+          ]
         }
       ]
     }
   ],
 
   // ==========================================================================
-  // TAB 6: INTERACTIVE QUIZ PRACTICE (12 Verified Questions)
+  // TAB 6: INTERACTIVE QUIZ PRACTICE (16 Verified Questions)
   // ==========================================================================
   quizzes: [
     {
@@ -854,6 +1124,74 @@ def clean_timeseries_missing(df, time_col="Date", val_col="Revenue"): # Safe chr
       answer: 1,
       explanation: [
         'At Tuesday, Wednesday has not happened yet! Both `bfill()` and global mean pull future observations backward into Tuesday, creating **look-ahead bias** (**Option B**).'
+      ]
+    },
+    {
+      id: "mv-q13",
+      number: 13,
+      source: "extra",
+      topic: "Single vs. Multiple Imputation for Clinical Inference",
+      question: "Why is **Single Imputation** (filling each missing cell once) problematic when reporting 95% Confidence Intervals and $p$-values in a clinical epidemiology paper?",
+      options: [
+        "Single imputation cannot fill numeric variables.",
+        "It treats imputed values as 100% observed facts (ignoring between-imputation variance $B$), which **artificially underestimates Standard Errors** and produces overly narrow 95% CIs & inflated false positives.",
+        "It always makes 95% Confidence Intervals infinitely wide.",
+        "SAS does not support logistic regression after single imputation."
+      ],
+      answer: 1,
+      explanation: [
+        'Single imputation ignores the uncertainty of guessing missing values ($B = 0$), artificially shrinking SEs and making $p$-values appear more significant than justified—**Multiple Imputation + Rubin\'s Rules** fixes this (**Option B**).'
+      ]
+    },
+    {
+      id: "mv-q14",
+      number: 14,
+      source: "extra",
+      topic: "SAS PROC MI Imputation Model Specification (KALC-R)",
+      question: "In SAS `PROC MI` (`fcs logistic`) for imputing missing `ECOG` in a lung cancer cohort, why should you include **both the outcome (`pn_group`) and auxiliary variables (`dbyear`, `has_chemo`, symptoms)**?",
+      options: [
+        "Because SAS throws a syntax error if fewer than 15 variables are listed.",
+        "Omitting the outcome biases estimated Odds Ratios toward the null (`aOR → 1.0`), while auxiliary variables predict missingness/ECOG and strengthen the **MAR** assumption.",
+        "To drop patients who received chemotherapy from the cohort.",
+        "To convert multinomial regression into linear regression."
+      ],
+      answer: 1,
+      explanation: [
+        'In statistical inference MI, excluding the outcome attenuates exposure–outcome associations toward the null, whereas rich auxiliary variables make **MAR** far more plausible (**Option B**).'
+      ]
+    },
+    {
+      id: "mv-q15",
+      number: 15,
+      source: "extra",
+      topic: "Rubin's Rules Total Variance Formula",
+      question: "Across $m = 20$ imputed datasets, you obtain average within-imputation variance $W = 0.0100$ and between-imputation variance $B = 0.0040$. Using **Rubin's Rules** $T = W + (1 + \\frac{1}{m})B$, what is the total pooled variance $T$?",
+      options: [
+        "$0.0100$",
+        "$0.0140$",
+        "$0.0142$",
+        "$0.0200$"
+      ],
+      answer: 2,
+      explanation: [
+        'Compute $1 + \\frac{1}{20} = 1.05$. Then $T = 0.0100 + 1.05 \\times 0.0040 = 0.0100 + 0.0042 = \\mathbf{0.0142}$ (**Option C**).'
+      ]
+    },
+    {
+      id: "mv-q16",
+      number: 16,
+      source: "extra",
+      topic: "Pooling Odds Ratios in PROC MIANALYZE",
+      question: "When combining logistic regression results across $m = 20$ imputations in `PROC MIANALYZE`, on which scale must you pool estimates before computing Adjusted Odds Ratios (aOR) and 95% CIs?",
+      options: [
+        "Average the raw Odds Ratios ($\\text{OR}_1, \\dots, \\text{OR}_{20}$) directly.",
+        "Pool the **log-odds coefficients (`Estimate`, $\\hat{\\beta}$)** and their `StdErr` via `PROC MIANALYZE`, then exponentiate `exp(Estimate)`, `exp(LCLMean)`, and `exp(UCLMean)` once at the end.",
+        "Average the 20 $p$-values and take the square root.",
+        "Take the maximum aOR across the 20 imputations."
+      ],
+      answer: 1,
+      explanation: [
+        'Rubin\'s Rules assume approximate normality, which holds on the symmetric **log-odds ($\\hat{\\beta}$)** scale—not the skewed Odds Ratio scale. Always pool $\\hat{\\beta}$ first, then exponentiate (**Option B**).'
       ]
     }
   ]

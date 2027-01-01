@@ -113,7 +113,7 @@ window.AIO_COURSES = {
     accent: "#059669",
     roadmap: [
       { id: "dd-optimizers", date: "Core", title: "Optimizers: SGD, Momentum, AdaGrad, RMSProp, Adam & AdamW", status: "ready" },
-      { id: "dd-missing-values", date: "Core", title: "Handling Missing Values: Pandas, SQL & ML Imputation", status: "ready" }
+      { id: "dd-missing-values", date: "Core", title: "Handling Missing Values: Pandas/SQL, ML & Multiple Imputation", status: "ready" }
     ],
     lessons: {}
   }
