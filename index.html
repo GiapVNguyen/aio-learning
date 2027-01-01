@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -10,7 +10,7 @@
         localStorage.getItem("aio-color-scheme") ?? "light dark";
     } catch (_) {}
   </script>
-  <title>AIO 2026 · Interactive Study Hub</title>
+  <title>AIO 2026 Â· Interactive Study Hub</title>
 
   <!-- KaTeX for crisp LaTeX math rendering -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
@@ -24,7 +24,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/languages/sql.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.10.0/languages/sas.min.js" crossorigin="anonymous"></script>
 
-  <link rel="stylesheet" href="styles.css?v=202701011555" />
+  <link rel="stylesheet" href="styles.css?v=20270101164049" />
 </head>
 <body>
   <!-- Sticky Top Header -->
@@ -32,29 +32,29 @@
     <div class="brand">
       <span class="brand-tag">AIO 2026</span>
       <span class="brand-title">AI Study Hub</span>
-      <span class="brand-sub">EN + "Thuật ngữ Việt"</span>
+      <span class="brand-sub">EN + "Thuáº­t ngá»¯ Viá»‡t"</span>
     </div>
 
     <div class="header-controls">
       <button type="button" class="hdr-btn" id="btnOpenSearch" title="Search across all lessons (Ctrl+K)">
-        <span aria-hidden="true">🔍</span>
+        <span aria-hidden="true">ðŸ”</span>
         <span>Search</span>
         <kbd>Ctrl+K</kbd>
       </button>
 
       <label class="sr-only" for="voiceSelect">English pronunciation voice</label>
       <select id="voiceSelect" class="voice-select" title="English TTS Voice">
-        <option value="">🔊 Voice: Default EN</option>
+        <option value="">ðŸ”Š Voice: Default EN</option>
       </select>
 
       <button type="button" class="hdr-btn theme-toggle" id="btnThemeToggle" title="Toggle light / dark color scheme">
         <span class="theme-opt theme-opt-to-dark">
-          <span aria-hidden="true">🌙</span>
+          <span aria-hidden="true">ðŸŒ™</span>
           <span class="sr-only">Switch to dark theme</span>
           <span class="theme-label">Dark</span>
         </span>
         <span class="theme-opt theme-opt-to-light">
-          <span aria-hidden="true">☀️</span>
+          <span aria-hidden="true">â˜€ï¸</span>
           <span class="sr-only">Switch to light theme</span>
           <span class="theme-label">Light</span>
         </span>
@@ -68,11 +68,11 @@
       <div class="nav-row-top">
         <div class="course-tabs" id="courseTabsContainer"></div>
         <div class="utility-tabs">
-          <button type="button" class="btn-pill util-pytorch" id="btnNavPyTorch">🔥 PyTorch Lab</button>
-          <button type="button" class="btn-pill util-roadmap" id="btnOpenRoadmap">🗺️ Roadmap</button>
-          <button type="button" class="btn-pill util-glossary" id="btnNavAllGlossary">📖 All Glossary</button>
+          <button type="button" class="btn-pill util-pytorch" id="btnNavPyTorch">ðŸ”¥ PyTorch Lab</button>
+          <button type="button" class="btn-pill util-roadmap" id="btnOpenRoadmap">ðŸ—ºï¸ Roadmap</button>
+          <button type="button" class="btn-pill util-glossary" id="btnNavAllGlossary">ðŸ“– All Glossary</button>
           <button type="button" class="btn-pill util-notes" id="btnNavNotes">
-            📝 Notes &amp; Highlights (<span id="notesBadge">0</span>)
+            ðŸ“ Notes &amp; Highlights (<span id="notesBadge">0</span>)
           </button>
         </div>
       </div>
@@ -99,27 +99,27 @@
       <div class="main-grid">
         <aside class="sidebar-nav" role="tablist" focusgroup="tablist nomemory" aria-label="Lesson sections" id="sidebarNav">
           <button type="button" role="tab" id="tab-lecture" class="tab-btn" data-tab="lecture" aria-selected="true" focusgroupstart>
-            <span aria-hidden="true">📘</span>
+            <span aria-hidden="true">ðŸ“˜</span>
             <span>Core Lecture</span>
           </button>
           <button type="button" role="tab" id="tab-math" class="tab-btn" data-tab="math" aria-selected="false">
-            <span aria-hidden="true">📐</span>
+            <span aria-hidden="true">ðŸ“</span>
             <span>Math &amp; Formulas</span>
           </button>
           <button type="button" role="tab" id="tab-glossary" class="tab-btn" data-tab="glossary" aria-selected="false">
-            <span aria-hidden="true">🗂️</span>
+            <span aria-hidden="true">ðŸ—‚ï¸</span>
             <span>Glossary &amp; Flashcards</span>
           </button>
           <button type="button" role="tab" id="tab-code" class="tab-btn" data-tab="code" aria-selected="false">
-            <span aria-hidden="true">💻</span>
+            <span aria-hidden="true">ðŸ’»</span>
             <span>Code &amp; PyTorch</span>
           </button>
           <button type="button" role="tab" id="tab-deepqa" class="tab-btn" data-tab="deepqa" aria-selected="false">
-            <span aria-hidden="true">🧠</span>
+            <span aria-hidden="true">ðŸ§ </span>
             <span>Study with AI &amp; Q&amp;A</span>
           </button>
           <button type="button" role="tab" id="tab-quiz" class="tab-btn" data-tab="quiz" aria-selected="false">
-            <span aria-hidden="true">📝</span>
+            <span aria-hidden="true">ðŸ“</span>
             <span>Quiz Practice</span>
           </button>
         </aside>
@@ -145,16 +145,16 @@
     <button type="button" class="hl-dot hl-yellow" data-hl-color="yellow" title="Highlight Yellow" aria-label="Highlight Yellow"></button>
     <button type="button" class="hl-dot hl-green" data-hl-color="green" title="Highlight Green" aria-label="Highlight Green"></button>
     <button type="button" class="hl-dot hl-pink" data-hl-color="pink" title="Highlight Pink" aria-label="Highlight Pink"></button>
-    <button type="button" class="hl-action-btn" id="btnHlSpeak">🔊 Listen</button>
-    <button type="button" class="hl-action-btn" id="btnHlNote">📝 Note</button>
+    <button type="button" class="hl-action-btn" id="btnHlSpeak">ðŸ”Š Listen</button>
+    <button type="button" class="hl-action-btn" id="btnHlNote">ðŸ“ Note</button>
   </div>
 
   <!-- Native Modal Dialog: Course Roadmap -->
   <dialog id="roadmapDialog" class="app-dialog" closedby="any" aria-labelledby="roadmapDialogTitle">
     <div class="dialog-header">
-      <h2 id="roadmapDialogTitle">🗺️ AIO 2026 Full Course Roadmap</h2>
+      <h2 id="roadmapDialogTitle">ðŸ—ºï¸ AIO 2026 Full Course Roadmap</h2>
       <form method="dialog">
-        <button type="submit" class="dialog-close" aria-label="Close roadmap dialog">✕</button>
+        <button type="submit" class="dialog-close" aria-label="Close roadmap dialog">âœ•</button>
       </form>
     </div>
     <div class="dialog-body" id="roadmapDialogBody"></div>
@@ -163,9 +163,9 @@
   <!-- Native Modal Dialog: Global Search (Ctrl+K) -->
   <dialog id="searchDialog" class="app-dialog" closedby="any" aria-labelledby="searchDialogTitle">
     <div class="dialog-header">
-      <h2 id="searchDialogTitle">🔍 Search AIO 2026 Knowledge Base</h2>
+      <h2 id="searchDialogTitle">ðŸ” Search AIO 2026 Knowledge Base</h2>
       <form method="dialog">
-        <button type="submit" class="dialog-close" aria-label="Close search dialog">✕</button>
+        <button type="submit" class="dialog-close" aria-label="Close search dialog">âœ•</button>
       </form>
     </div>
     <div class="dialog-body">
@@ -178,9 +178,9 @@
   <!-- Native Modal Dialog: Add Personal Note -->
   <dialog id="noteDialog" class="app-dialog app-dialog-sm" closedby="any" aria-labelledby="noteDialogTitle">
     <div class="dialog-header">
-      <h2 id="noteDialogTitle">📝 Save Highlight &amp; Study Note</h2>
+      <h2 id="noteDialogTitle">ðŸ“ Save Highlight &amp; Study Note</h2>
       <form method="dialog">
-        <button type="submit" class="dialog-close" aria-label="Close note dialog">✕</button>
+        <button type="submit" class="dialog-close" aria-label="Close note dialog">âœ•</button>
       </form>
     </div>
     <form id="noteForm" class="dialog-body">
@@ -204,13 +204,13 @@
   <div id="toastBox" role="status" aria-live="polite"></div>
 
   <!-- Course Roadmap + Modular Lesson Data Files -->
-  <script src="data/roadmap.js?v=202701011555"></script>
-  <script src="data/module5-mlp-to-cnn.js?v=202701011555"></script>
-  <script src="data/module5-train-cnn.js?v=202701011555"></script>
-  <script src="data/deepdive-optimizers.js?v=202701011555"></script>
-  <script src="data/deepdive-missing-values.js?v=202701011555"></script>
-  <script src="data/pytorch-lab.js?v=202701011555"></script>
+  <script src="data/roadmap.js?v=20270101164049"></script>
+  <script src="data/module5-mlp-to-cnn.js?v=20270101164049"></script>
+  <script src="data/module5-train-cnn.js?v=20270101164049"></script>
+  <script src="data/deepdive-optimizers.js?v=20270101164049"></script>
+  <script src="data/deepdive-missing-values.js?v=20270101164049"></script>
+  <script src="data/pytorch-lab.js?v=20270101164049"></script>
   <!-- App Engine -->
-  <script defer src="app.js?v=202701011555"></script>
+  <script defer src="app.js?v=20270101164049"></script>
 </body>
 </html>

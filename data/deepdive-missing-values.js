@@ -352,6 +352,67 @@ window.AIO_REGISTER_LESSON("deepdive", {
           ]
         }
       ]
+    },
+    {
+      icon: "🫁",
+      title: "8. Case Study KALC-R (Ung thư phổi): 3 Cơ chế Khuyết ECOG & Cách tính SMD",
+      blocks: [
+        {
+          type: "callout",
+          variant: "warn",
+          title: "Kết luận cốt lõi cho bài KALC-R (N = 3,960; Khuyết ECOG: 682 ca = 17.2%)",
+          text: 'Dữ liệu khuyết `ECOG` trong bài ung thư phổi này **CHẮC CHẮN KHÔNG PHẢI MCAR**. Cơ chế chính nghiêng mạnh về **MAR ("khuyết ngẫu nhiên có điều kiện")** — phụ thuộc mạnh vào các biến đã quan sát được (nhất là năm chẩn đoán `dbyear`), **NHƯNG không thể loại trừ hoàn toàn một phần MNAR ("khuyết không ngẫu nhiên")**.'
+        },
+        {
+          type: "h3",
+          text: "A. Phân tích 3 cơ chế khuyết dữ liệu gắn trực tiếp với bằng chứng KALC-R"
+        },
+        {
+          type: "list",
+          ordered: true,
+          items: [
+            '**MCAR — Bác bỏ hoàn toàn:** Nếu khuyết ngẫu nhiên hoàn toàn, nhóm có ghi ECOG (n = 3,278) và nhóm khuyết ECOG (n = 682) phải giống nhau ở mọi đặc điểm (SMD < 0.10). Thực tế có rất nhiều biến chênh lệch rõ: năm chẩn đoán `dbyear` (**SMD = 0.419**), hóa trị bổ trợ (**SMD = 0.167**), di căn hạch `pN2–pN3` (**SMD = 0.159**), nhóm `cT` (**SMD = 0.149**), nhóm tuổi (**SMD = 0.132**), xạ trị bổ trợ (**SMD = 0.126**), hút thuốc (**SMD = 0.125**) và mổ mở (**SMD = 0.116**).',
+            '**MAR — Cơ chế chính (giải thích phần lớn việc khuyết):** Tín hiệu mạnh nhất giải thích việc khuyết ECOG là **năm chẩn đoán (`dbyear`, SMD = 0.419)** — tập trung dồn mạnh vào năm 2020 (181/682 ca) và 2019 (114 ca), phản ánh yếu tố hành chính/biểu mẫu thu thập registry theo thời gian. Hơn nữa, toàn bộ mẫu là bệnh nhân giai đoạn sớm **đã phẫu thuật** (đủ thể trạng chịu mổ, đa số ECOG 0–1) nên ít bị khuyết do quá nặng. Đưa các **biến phụ trợ ("auxiliary variables")** như `yr_cat`, `has_chemo`, `has_rt`, `open_surg`, triệu chứng hô hấp, mô bệnh học và kết cục `pn_group` vào `PROC MI` giúp giả định MAR trở nên hợp lý hơn nhiều.',
+            '**MNAR — Không thể loại trừ tuyệt đối:** Về nguyên tắc thống kê, không có phép kiểm định nào chứng minh 100% MAR vs. MNAR từ dữ liệu quan sát được. Trong mô hình Missing-Indicator đa thức, ngay cả khi đã hiệu chỉnh tuổi, giới, hút thuốc, lý do phát hiện, thùy phổi và `cT`, nhóm khuyết ECOG (`ecog_grp3 = 9`) vẫn có nguy cơ `pN2–pN3` thấp hơn rõ rệt (**aOR = 0.48**, 95% CI: 0.30–0.79, p = 0.0038). Điều này gợi ý 2 khả năng mang yếu tố MNAR nhẹ: (1) bác sĩ dễ bỏ sót ghi ECOG ở ca rất khỏe (**thực chất là ECOG 0**) mổ nội soi đơn giản; hoặc (2) khác biệt thực hành ghi chép/vét hạch giữa các **bệnh viện** chưa có biến định danh trung tâm trong dataset.'
+          ]
+        },
+        {
+          type: "table",
+          caption: "Bảng Audit Cân bằng KALC-R: Có ghi ECOG (n=3,278) vs. Khuyết ECOG (n=682)",
+          headers: ["Biến đặc điểm", "Có ghi ECOG (n=3,278)", "Khuyết ECOG (n=682)", "SMD", "Diễn giải nhanh"],
+          rows: [
+            ["**Diagnosis year (`dbyear`)**", "2018: 589; 2017: 529; 2019: 513", "2020: 181; 2019: 114; 2018: 98", "**0.419**", "Lệch **rất mạnh** → bác bỏ MCAR, gợi ý yếu tố hành chính/năm (MAR)."],
+            ["**Adjuvant systemic therapy**", "890 (27.2%)", "137 (20.1%)", "**0.167**", "Nhóm khuyết ít hóa trị bổ trợ hơn."],
+            ["**Occult pN2–pN3**", "212 (6.5%)", "21 (3.1%)", "**0.159**", "Nhóm khuyết ít pN2–pN3 hơn một nửa (gợi ý một phần MNAR)."],
+            ["**Clinical T group (`ct_grp`)**", "T1a/b: 1131; T2: 910; T1c: 794", "T1a/b: 231; T2: 186; T1c: 149", "**0.149**", "Mất cân bằng nhẹ."],
+            ["**Age group (`<65 / 65-74 / >=75`)**", "1621 / 1194 / 463", "296 / 266 / 120", "**0.132**", "Nhóm khuyết có tỷ lệ `>=75` tuổi cao hơn (17.6% vs. 14.1%)."],
+            ["**Age, mean (SD)** *(biến liên tục)*", "64.2 (9.6)", "65.1 (9.7)", "**0.096**", "Lệch ~0.9 tuổi (~1/10 SD), ngay dưới ngưỡng cân bằng 0.10."],
+            ["**Male sex (`gender`)** *(biến nhị phân)*", "1,811 (55.2%)", "379 (55.6%)", "**0.007**", "Chỉ lệch 0.33 điểm % → **gần như giống hệt nhau**."]
+          ]
+        },
+        {
+          type: "callout",
+          variant: "success",
+          title: "Kiểm chứng độ vững (Sensitivity Triangulation) trong bài KALC-R",
+          text: 'Dù không loại trừ tuyệt đối MNAR nhẹ, ước lượng hiệu ứng `ECOG ≥ 1` trên nhánh **pN1** gần như trùng khớp trên mọi phương pháp: **Complete-Case** (`aOR = 1.49`, 95% CI 1.09–2.03, p = 0.011), **Missing-Indicator** (`aOR = 1.41`, 95% CI 1.04–1.92, p = 0.028), và **Multiple Imputation m=20** (`aOR = 1.48`, 95% CI 1.07–2.05, p = 0.018). Nhánh **pN2–pN3** cũng đồng nhất không có ý nghĩa (`aOR = 1.22 / 1.19 / 1.24`, tất cả p > 0.20) → kết luận nghiên cứu rất vững!'
+        },
+        {
+          type: "h3",
+          text: "B. SMD (Standardized Mean Difference) là gì & Vì sao Age = 0.096 còn Gender = 0.007?"
+        },
+        {
+          type: "p",
+          text: '**SMD ("Chênh lệch trung bình chuẩn hóa")** đo khoảng cách giữa 2 nhóm theo đơn vị **"bao nhiêu lần độ lệch chuẩn"**. Khác với $p$-value (dễ nhỏ giả tạo khi cỡ mẫu lớn như N ≈ 4,000), SMD **không phụ thuộc cỡ mẫu**: **SMD < 0.10** = cân bằng tốt; **0.10 – < 0.20** = lệch nhẹ; **≥ 0.20** = lệch rõ.'
+        },
+        {
+          type: "list",
+          items: [
+            '**Biến liên tục — `Age` (SMD = 0.096):** Lấy hiệu trung bình (~0.93 tuổi) chia cho độ lệch chuẩn gộp ($\\sqrt{(9.6^2 + 9.7^2)/2} \\approx 9.65$ tuổi) ra `0.096` (~1/10 độ lệch chuẩn). Khi chia thành 3 nhóm tuổi (`<65`, `65–74`, `>=75`), dùng **Multivariate Mahalanobis SMD** gom cả 3 mức nên tăng lên `0.132`.',
+            '**Biến nhị phân — `Male sex` (SMD = 0.007):** Tỷ lệ nam là `0.55247` (55.2%) vs. `0.55572` (55.6%), hiệu chỉ `0.00325`. Chia cho độ lệch chuẩn gộp nhị phân ($\\sqrt{[p_1(1-p_1) + p_2(1-p_2)]/2} \\approx 0.497$) ra `0.00654 ≈ 0.007` — gần như bằng 0.',
+            '**So sánh trực tiếp:** `Age` (0.096) lệch lớn gấp ~14 lần `Gender` (0.007) vì nhóm khuyết ECOG có hơi lớn tuổi hơn một chút (~0.9 tuổi), trong khi giới tính giữa hai nhóm gần như giống hệt nhau.'
+          ]
+        }
+      ]
     }
   ],
 
@@ -434,6 +495,26 @@ window.AIO_REGISTER_LESSON("deepdive", {
       latex: String.raw`$$\text{aOR} = \exp(\bar{\beta}), \qquad 95\%\text{ CI} = \Bigl[\exp\!\bigl(\bar{\beta} - t_{\nu,\,0.975}\sqrt{T}\bigr),\; \exp\!\bigl(\bar{\beta} + t_{\nu,\,0.975}\sqrt{T}\bigr)\Bigr]$$`,
       intuition:
         'Never average raw Odds Ratios across imputations (ORs are right-skewed!). `PROC MIANALYZE` pools the symmetric **log-odds (`Estimate`)** and `StdErr` using Rubin\'s Rules (with Barnard-Rubin degrees of freedom $\\nu$), then you exponentiate `exp(Estimate)`, `exp(LCLMean)`, and `exp(UCLMean)` once at the very end.'
+    },
+    {
+      title: "Standardized Mean Difference (SMD) for Continuous, Binary & Categorical Balance Audits",
+      category: "Biostatistics · Missingness & Balance Audit",
+      latex: String.raw`$$\text{SMD}_{\text{cont}} = \frac{|\bar{x}_1 - \bar{x}_2|}{\sqrt{\frac{s_1^2 + s_2^2}{2}}}, \qquad \text{SMD}_{\text{bin}} = \frac{|p_1 - p_2|}{\sqrt{\frac{p_1(1 - p_1) + p_2(1 - p_2)}{2}}}$$`,
+      intuition:
+        'Measures the standardized distance between two groups (e.g., ECOG-recorded vs. ECOG-missing) independent of sample size $N$. Rule of thumb: **SMD < 0.10** = well-balanced; **0.10–0.20** = mild imbalance; **≥ 0.20** = substantial imbalance. For categorical variables with $\\ge 3$ levels (e.g., `dbyear`, `Age group`), **Multivariate Mahalanobis SMD** (Yang & Dalton 2012) combines all level differences into one scalar.',
+      symbols: [
+        '$\\bar{x}_1, \\bar{x}_2$ and $s_1, s_2$: Means and standard deviations of a continuous variable in Group 1 vs. Group 2.',
+        '$p_1, p_2$: Proportions ($\\in [0, 1]$) of a binary variable in Group 1 vs. Group 2; $p(1-p)$ is the Bernoulli variance.'
+      ],
+      workedExample: {
+        title: "KALC-R Audit Exact Verification: Age (SMD = 0.096) vs. Male Sex (SMD = 0.007)",
+        steps: [
+          '**1) Continuous Variable — `Age`:** Group 1 (ECOG recorded, $n_1=3{,}278$): $\\bar{x}_1 = 64.2, s_1 = 9.6$; Group 2 (ECOG missing, $n_2=682$): $\\bar{x}_2 = 65.1, s_2 = 9.7$.',
+          'Pooled SD $= \\sqrt{(9.6^2 + 9.7^2)/2} = \\sqrt{(92.16 + 94.09)/2} = \\sqrt{93.125} \\approx 9.65$ years. Using unrounded mean difference ($\\approx 0.93$ years): $\\text{SMD}_{\\text{Age}} = 0.93 / 9.65 \\approx \\mathbf{0.096}$ (just under the 0.10 balance threshold).',
+          '**2) Binary Variable — `Male sex`:** $p_1 = 1811/3278 = 0.55247$ ($55.2\\%$), $p_2 = 379/682 = 0.55572$ ($55.6\\%$). Difference $= |0.55247 - 0.55572| = 0.00325$.',
+          'Pooled binary SD $= \\sqrt{[0.55247(0.44753) + 0.55572(0.44428)]/2} = \\sqrt{0.24707} \\approx 0.49706$. Therefore $\\text{SMD}_{\\text{Sex}} = 0.00325 / 0.49706 = 0.00654 \\approx \\mathbf{0.007}$ (virtually identical across groups!).'
+        ]
+      }
     }
   ],
 
@@ -580,6 +661,13 @@ window.AIO_REGISTER_LESSON("deepdive", {
       category: "Biostatistics",
       definition: "The two variance components in Rubin's Rules: W is the mean squared SE within each imputed dataset, while B measures how much estimates fluctuate across the m imputed datasets.",
       example: "Single imputation ignores B (treating B=0), leading to artificially narrow confidence intervals."
+    },
+    {
+      term: "Standardized Mean Difference (SMD)",
+      vi: "Chênh lệch trung bình chuẩn hóa (kiểm tra cân bằng)",
+      category: "Biostatistics",
+      definition: "Sample-size-independent measure of covariate balance between two groups in SD units (< 0.10 balanced; 0.10–0.20 mild imbalance; >= 0.20 substantial imbalance). Uses pooled SD for continuous/binary variables and Mahalanobis distance for >= 3-level categoricals.",
+      example: "KALC-R ECOG audit: Male sex SMD = 0.007 (identical), Age SMD = 0.096 (slight shift), dbyear SMD = 0.419 (strong imbalance → rules out MCAR)."
     }
   ],
 
@@ -918,6 +1006,23 @@ run;`,
               ]
             }
           ]
+        },
+        {
+          question: "Trong nghiên cứu ung thư phổi KALC-R, khuyết ECOG (17.2%) thuộc dạng MCAR, MAR hay MNAR — và đọc bảng SMD thế nào cho đúng?",
+          answerBlocks: [
+            {
+              type: "p",
+              text: 'Dựa trên bảng SMD so sánh nhóm Có ghi ECOG (n=3,278) vs. Khuyết ECOG (n=682), **MCAR bị bác bỏ hoàn toàn**, cơ chế chính là **MAR** nhưng **không loại trừ hoàn toàn một phần MNAR nhẹ**:'
+            },
+            {
+              type: "list",
+              items: [
+                '**Bằng chứng nghiêng mạnh về MAR:** `dbyear` có **SMD = 0.419** (khuyết dồn mạnh ở năm 2020–2019 do yếu tố hành chính/biểu mẫu registry) cùng chênh lệch ở hóa/xạ trị bổ trợ (SMD 0.167 / 0.126) và mổ mở (0.116) — các biến đã quan sát được và đã đưa vào làm biến phụ trợ trong `PROC MI`.',
+                '**Bằng chứng không loại trừ được MNAR nhẹ:** Nhóm khuyết ECOG có tỷ lệ `pN2–pN3` thấp hơn một nửa (3.1% vs. 6.5%, SMD = 0.159; `aOR = 0.48`, p = 0.0038 trong mô hình Missing-Indicator), gợi ý khả năng bác sĩ ít ghi ECOG hơn ở ca rất khỏe (`ECOG = 0`) hoặc do yếu tố trung tâm bệnh viện chưa đo được.',
+                '**Cách đọc nhanh SMD:** `Male sex` (55.2% vs. 55.6%) có **SMD = 0.007** (gần như giống hệt nhau); `Age` (64.2 vs. 65.1) có **SMD = 0.096** (lệch ~0.9 tuổi, ngay dưới ngưỡng 0.10); `dbyear` có **SMD = 0.419** (lệch rất rõ, vượt xa ngưỡng 0.20).'
+              ]
+            }
+          ]
         }
       ]
     }
@@ -1192,6 +1297,40 @@ run;`,
       answer: 1,
       explanation: [
         'Rubin\'s Rules assume approximate normality, which holds on the symmetric **log-odds ($\\hat{\\beta}$)** scale—not the skewed Odds Ratio scale. Always pool $\\hat{\\beta}$ first, then exponentiate (**Option B**).'
+      ]
+    },
+    {
+      id: "mv-q17",
+      number: 17,
+      source: "extra",
+      topic: "KALC-R ECOG Missingness Mechanism & SMD Audit",
+      question: "In the KALC-R lung cancer audit comparing ECOG-recorded vs. ECOG-missing patients, `Diagnosis year` has **SMD = 0.419** (concentrated in 2019–2020) and `Occult pN2–pN3` has **SMD = 0.159** (`aOR = 0.48` for missing indicator). What is the most rigorous conclusion about the missingness mechanism?",
+      options: [
+        "It is strictly MCAR because `Male sex` has SMD = 0.007.",
+        "**MCAR is ruled out**; missingness is largely explained by observed administrative/clinical factors (**MAR**, handled via MI with auxiliary variables), though a **residual MNAR component** (e.g., healthier `ECOG=0` or unmeasured hospital effects) cannot be completely ruled out.",
+        "We can mathematically prove 100% MAR using a chi-square test.",
+        "Multiple Imputation cannot be used whenever `dbyear` has SMD > 0.20."
+      ],
+      answer: 1,
+      explanation: [
+        'Large SMDs on `dbyear` (0.419) and `pN2–pN3` (0.159) rule out MCAR. No statistical test can definitively distinguish MAR from MNAR from observed data alone, so the best practice is MI under MAR (with rich auxiliary variables like `dbyear`) paired with sensitivity analyses (**Option B**).'
+      ]
+    },
+    {
+      id: "mv-q18",
+      number: 18,
+      source: "extra",
+      topic: "Computing Binary & Continuous SMD (Austin 2009)",
+      question: "In the ECOG audit, `Male sex` is `55.2%` (`p1 = 0.5525`) in the recorded group vs. `55.6%` (`p2 = 0.5557`) in the missing group, while `Age` is `64.2 (SD 9.6)` vs. `65.1 (SD 9.7)`. Why is `Age` SMD (`0.096`) ~14 times larger than `Male sex` SMD (`0.007`), and what do both values indicate?",
+      options: [
+        "Both exceed 0.20, indicating severe imbalance on age and sex.",
+        "Continuous SMD divides mean difference (~0.93 yr) by pooled SD (~9.65 yr) → `0.096`; binary SMD divides proportion difference (`0.00325`) by $\\sqrt{[p_1(1-p_1)+p_2(1-p_2)]/2} \\approx 0.497$ → `0.007`. Both are `< 0.10`, indicating good balance (sex virtually identical; missing group slightly older).",
+        "SMD is simply the $p$-value of a two-sample t-test.",
+        "Binary variables always have SMD = 0."
+      ],
+      answer: 1,
+      explanation: [
+        'SMD expresses group differences in pooled SD units independent of $N$: `Age` differs by ~0.096 SD (just under 0.10) whereas `Male sex` differs by only 0.007 SD (nearly identical) (**Option B**).'
       ]
     }
   ]
